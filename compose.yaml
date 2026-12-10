@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: harbordesk
+      POSTGRES_USER: harbordesk
+      POSTGRES_PASSWORD: harbordesk-local
+    ports: ["127.0.0.1:15436:5432"]
+    volumes: ["harbor-pg:/var/lib/postgresql/data"]
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:16386:6379"]
+  rabbit:
+    image: rabbitmq:4-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: harbor
+      RABBITMQ_DEFAULT_PASS: harbor-local
+    ports: ["127.0.0.1:15686:5672"]
+volumes:
+  harbor-pg:

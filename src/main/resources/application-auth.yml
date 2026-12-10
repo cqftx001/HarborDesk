@@ -1,0 +1,31 @@
+campushub:
+  auth:
+    jwt:
+      issuer: ${JWT_ISSUER:harbordesk}
+      secret: ${JWT_SECRET:Y2FtcHVzaHViLWRldi1qd3Qtc2VjcmV0LWNoYW5nZS1tZQ==}
+      audience: ${JWT_AUDIENCE:harbordesk-api}
+      access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:15m}
+
+    login-rate-limit:
+      window: ${LOGIN_RATE_LIMIT_WINDOW:15m}
+      identifier-max-failures: ${LOGIN_IDENTIFIER_MAX_FAILURES:5}
+      ip-max-failures: ${LOGIN_IP_MAX_FAILURES:50}
+
+    password-reset:
+      token-ttl: ${PASSWORD_RESET_TOKEN_TTL:15m}
+      request-cooldown: ${PASSWORD_RESET_REQUEST_COOLDOWN:60s}
+      reset-url: ${PASSWORD_RESET_URL:http://localhost:3000/reset-password}
+      from-address: ${MAIL_FROM_ADDRESS:no-reply@harbordesk.local}
+
+    email-verification:
+      token-ttl: ${EMAIL_VERIFICATION_TOKEN_TTL:24h}
+      resend-cooldown: ${EMAIL_VERIFICATION_RESEND_COOLDOWN:60s}
+      verification-url: ${EMAIL_VERIFICATION_URL:http://127.0.0.1:${PORT:8096}/}
+      from-address: ${MAIL_FROM_ADDRESS:no-reply@harbordesk.local}
+
+    login-session:
+      ttl: ${LOGIN_SESSION_TTL:30d}
+
+    refresh-cookie:
+      secure: ${REFRESH_COOKIE_SECURE:false}
+      same-site: ${REFRESH_COOKIE_SAME_SITE:Strict}

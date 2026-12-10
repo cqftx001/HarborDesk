@@ -1,0 +1,582 @@
+import React, { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { api, logout } from "./session";
+import AuthPage from "./AuthPage";
+import "./style.css";
+
+const label = {
+  FOUND: "已查到",
+  NO_ETA: "缺少 ETA",
+  NOT_FOUND: "未查到柜",
+  UNAVAILABLE: "来源未接通",
+  PENDING: "待确认",
+  CONFIRMED: "已确认",
+  SUPERSEDED: "已替代",
+  OVERDUE: "超时跟进",
+  REVIEW: "人工核对",
+  QUEUED: "发送排队",
+  SENT: "已发出",
+  VERIFY: "核实发送结果",
+  SENDING: "发送中",
+  CANCELLED: "已取消",
+  ERROR: "需人工核对",
+};
+const status = (v) => label[v] || v;
+function Grid({ heads, children }) {
+  return (
+    <div className="scroll">
+      <table>
+        <thead>
+          <tr>
+            {heads.map((h, i) => (
+              <th key={i}>{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  );
+}
+function App() {
+  const [me, setMe] = useState(null),
+    [view, setView] = useState("货柜台账"),
+    [msg, setMsg] = useState(""),
+    [busy, setBusy] = useState(false);
+  const [ships, setShips] = useState([]),
+    [q, setQ] = useState(""),
+    [page, setPage] = useState(0),
+    [selected, select] = useState([]),
+    [date, setDate] = useState("");
+  const [preview, setPreview] = useState([]),
+    [picks, setPicks] = useState([]),
+    [batch, setBatch] = useState(""),
+    [progress, setProgress] = useState([]);
+  const [notices, setNotices] = useState([]),
+    [tasks, setTasks] = useState([]),
+    [report, setReport] = useState([]),
+    [detail, setDetail] = useState(null);
+  const [notice, setNotice] = useState(""),
+    [reply, setReply] = useState(""),
+    [sender, setSender] = useState(""),
+    [messageId, setMessageId] = useState("");
+  const loadMe = async () => setMe(await api("desk"));
+  const action = async (fn) => {
+    setBusy(true);
+    setMsg("");
+    try {
+      await fn();
+    } catch (e) {
+      setMsg(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
+    if (!new URLSearchParams(location.search).has("token"))
+      loadMe().catch(() => {});
+  }, []);
+  async function reload() {
+    const [s, n, t] = await Promise.all([
+      api("shipments?page=" + page + "&q=" + encodeURIComponent(q)),
+      api("notices"),
+      api("tasks"),
+    ]);
+    setShips(s);
+    setNotices(n);
+    setTasks(t);
+    if (batch) setProgress(await api("batches/" + encodeURIComponent(batch)));
+    if (me?.manager && view === "主管简报")
+      setReport(await api("reports/today"));
+  }
+  useEffect(() => {
+    if (!me) return;
+    reload().catch((e) => setMsg(e.message));
+    const timer = setInterval(() => reload().catch(() => {}), 4000);
+    return () => clearInterval(timer);
+  }, [me, q, page, batch, view]);
+  const toggle = (xs, x) =>
+    xs.includes(x) ? xs.filter((v) => v !== x) : [...xs, x];
+  const open = async (id) =>
+    setDetail(await api("shipments/" + encodeURIComponent(id)));
+  const nav = [
+    "货柜台账",
+    "表格导入",
+    "邮件与回信",
+    "我的待办",
+    ...(me?.manager ? ["主管简报"] : []),
+  ];
+  if (!me)
+    return (
+      <AuthPage
+        done={loadMe}
+        error={msg}
+        act={action}
+        busy={busy}
+        clear={() => setMsg("")}
+      />
+    );
+  return (
+    <>
+      <header>
+        <b>HarborDesk</b>
+        <span>港务运营</span>
+        <aside>
+          {me.user} · {me.manager ? "Manager" : "OP"}{" "}
+          <span>{me.email || "未登记邮箱"}{me.email && !me.emailVerified ? "（未验证）" : ""}</span>{" "}
+          <button
+            onClick={() =>
+              action(async () => {
+                await logout();
+                location.replace("/");
+              })
+            }
+          >
+            退出
+          </button>
+        </aside>
+      </header>
+      <main>
+        <nav>
+          {nav.map((v) => (
+            <button
+              className={v === view ? "active" : ""}
+              key={v}
+              onClick={() => {
+                setView(v);
+                setDetail(null);
+                setMsg("");
+              }}
+            >
+              {v}
+            </button>
+          ))}
+        </nav>
+        <section>
+          <div className="title">
+            <h1>{view}</h1>
+            <small>
+              {me.smtp ? "SMTP 发信" : "本地邮件箱"} ·{" "}
+              {me.ai ? "模型识别" : "样例规则"}
+            </small>
+          </div>
+          {msg && (
+            <p className="feedback" role="status">
+              {msg}
+            </p>
+          )}
+          {view === "货柜台账" && (
+            <>
+              <div className="tools">
+                <input
+                  aria-label="搜索"
+                  placeholder="搜索柜号、客户、负责人"
+                  value={q}
+                  onChange={(e) => {
+                    setQ(e.target.value);
+                    setPage(0);
+                    select([]);
+                  }}
+                />
+                <button
+                  onClick={() =>
+                    action(async () => {
+                      await api("sheet/sync", "POST");
+                      setMsg("已同步至 DeskStatus");
+                    })
+                  }
+                >
+                  同步到 Sheet
+                </button>
+              </div>
+              <Grid
+                heads={[
+                  "",
+                  "柜号 / 运输编号",
+                  "客户",
+                  "码头",
+                  "ETA",
+                  "确认",
+                  "负责人",
+                ]}
+              >
+                {ships.map((s) => (
+                  <tr key={s.id}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        checked={selected.includes(s.id)}
+                        onChange={() => select(toggle(selected, s.id))}
+                      />
+                    </td>
+                    <td>
+                      <button
+                        className="link"
+                        onClick={() => action(() => open(s.id))}
+                      >
+                        {s.container}
+                      </button>
+                      <small>{s.id}</small>
+                    </td>
+                    <td>{s.customer}</td>
+                    <td>{s.terminal}</td>
+                    <td>
+                      {s.lookup_state === "FOUND"
+                        ? s.eta
+                        : status(s.lookup_state)}
+                    </td>
+                    <td>
+                      <em>
+                        {s.change_note
+                          ? "需重新安排"
+                          : status(s.confirmation_state) || "待发通知"}
+                      </em>
+                    </td>
+                    <td>{s.owner_name}</td>
+                  </tr>
+                ))}
+              </Grid>
+              {!ships.length && <p>暂无匹配记录。可从「表格导入」建单。</p>}
+              <div className="tools">
+                <button disabled={!page} onClick={() => setPage(page - 1)}>
+                  上一页
+                </button>
+                第 {page + 1} 页
+                <button
+                  disabled={ships.length < 20}
+                  onClick={() => setPage(page + 1)}
+                >
+                  下一页
+                </button>
+              </div>
+              <div className="tools">
+                <label>
+                  拟定收货日{" "}
+                  <input
+                    type="date"
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                  />
+                </label>
+                <button
+                  className="primary"
+                  disabled={busy || !selected.length || !date}
+                  onClick={() =>
+                    action(async () => {
+                      await api("notices", "POST", {
+                        shipmentIds: selected,
+                        receiptDate: date,
+                      });
+                      select([]);
+                      setMsg("通知已排队，可在邮件页查看");
+                      await reload();
+                    })
+                  }
+                >
+                  生成通知（{selected.length}）
+                </button>
+              </div>
+            </>
+          )}
+          {view === "表格导入" && (
+            <>
+              <button
+                className="primary"
+                onClick={() =>
+                  action(async () => {
+                    const rows = await api("sheet/preview");
+                    setPreview(rows);
+                    setPicks(rows.map((r) => r.id));
+                  })
+                }
+              >
+                读取表格预览
+              </button>
+              {preview.length > 0 && (
+                <>
+                  <Grid heads={["选择", "运输编号", "柜号", "客户", "码头"]}>
+                    {preview.map((r) => (
+                      <tr key={r.id}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={picks.includes(r.id)}
+                            onChange={() => setPicks(toggle(picks, r.id))}
+                          />
+                        </td>
+                        <td>{r.id}</td>
+                        <td>{r.container}</td>
+                        <td>{r.customer}</td>
+                        <td>{r.terminal}</td>
+                      </tr>
+                    ))}
+                  </Grid>
+                  <button
+                    disabled={busy || !picks.length}
+                    onClick={() =>
+                      action(async () => {
+                        const b = await api("batches", "POST", {
+                          requestId: crypto.randomUUID(),
+                          rows: preview.filter((r) => picks.includes(r.id)),
+                        });
+                        setBatch(b.id);
+                        setMsg("已提交，查柜结果将逐票显示");
+                      })
+                    }
+                  >
+                    创建所选跟踪单
+                  </button>
+                </>
+              )}
+              {batch && (
+                <>
+                  <h2>本批进度</h2>
+                  <Grid heads={["运输编号", "处理结果"]}>
+                    {progress.map((l) => (
+                      <tr key={l.shipment_id}>
+                        <td>{l.shipment_id}</td>
+                        <td>
+                          {l.result === "PENDING"
+                            ? "等待查询"
+                            : status(l.result)}{" "}
+                          {l.detail}
+                        </td>
+                      </tr>
+                    ))}
+                  </Grid>
+                </>
+              )}
+            </>
+          )}
+          {view === "邮件与回信" && (
+            <>
+              <Grid heads={["客户", "发送状态", "收件人", "原通知"]}>
+                {notices.map((n) => (
+                  <tr key={n.id}>
+                    <td>{n.customer}</td>
+                    <td>{status(n.delivery)}</td>
+                    <td>{n.recipient}</td>
+                    <td>
+                      <button
+                        onClick={() => {
+                          setNotice(n.id);
+                          setSender(n.recipient);
+                          setMessageId("");
+                          setReply("");
+                        }}
+                      >
+                        查看 / 导入回信
+                      </button>
+                      {n.delivery === "VERIFY" &&
+                        [true, false].map((ok) => (
+                          <button
+                            key={String(ok)}
+                            onClick={() =>
+                              action(async () => {
+                                await api(
+                                  "notices/" + n.id + "/delivery-check",
+                                  "POST",
+                                  { accepted: ok },
+                                );
+                                await reload();
+                              })
+                            }
+                          >
+                            {ok ? "已核实发出" : "已核实未发，重排"}
+                          </button>
+                        ))}
+                    </td>
+                  </tr>
+                ))}
+              </Grid>
+              {notice && (
+                <div className="panel">
+                  <h2>原通知</h2>
+                  <pre>{notices.find((n) => n.id === notice)?.body}</pre>
+                  <label>
+                    发件人
+                    <input
+                      value={sender}
+                      onChange={(e) => setSender(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    邮件 Message-ID
+                    <input
+                      value={messageId}
+                      onChange={(e) => setMessageId(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    客户回信
+                    <textarea
+                      rows="4"
+                      value={reply}
+                      onChange={(e) => setReply(e.target.value)}
+                    />
+                  </label>
+                  <button
+                    disabled={busy || !messageId || !reply}
+                    onClick={() =>
+                      action(async () => {
+                        const r = await api(
+                          "notices/" + notice + "/replies",
+                          "POST",
+                          { messageId, sender, text: reply },
+                        );
+                        setMsg(
+                          "逐柜结果：" +
+                            JSON.parse(r.decisions)
+                              .map((x) => status(x.verdict))
+                              .join("、"),
+                        );
+                        await reload();
+                      })
+                    }
+                  >
+                    识别并登记
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+          {view === "我的待办" && (
+            <>
+              <Grid heads={["柜号", "类别", "说明", "处理"]}>
+                {tasks.map((t) => (
+                  <tr key={t.id}>
+                    <td>{t.container}</td>
+                    <td>{status(t.kind)}</td>
+                    <td>{t.note}</td>
+                    <td>
+                      <button onClick={() => action(() => open(t.shipment_id))}>
+                        核对
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </Grid>
+              {!tasks.length && <p>当前没有待处理事项。</p>}
+            </>
+          )}
+          {me.manager && view === "主管简报" && (
+            <>
+              <Grid heads={["负责人", "当前待确认", "其中已超时"]}>
+                {report.map((r) => (
+                  <tr key={r.owner_name}>
+                    <td>{r.owner_name}</td>
+                    <td>{r.pending}</td>
+                    <td>{r.overdue}</td>
+                  </tr>
+                ))}
+              </Grid>
+              {!report.length && <p>当前没有已发出且待确认的事项。</p>}
+            </>
+          )}
+          {detail && (
+            <Detail
+              key={detail.shipment.id}
+              d={detail}
+              close={() => setDetail(null)}
+              act={action}
+              after={async () => {
+                await open(detail.shipment.id);
+                await reload();
+              }}
+            />
+          )}
+        </section>
+      </main>
+    </>
+  );
+}
+function Detail({ d, close, act, after }) {
+  const s = d.shipment,
+    [eta, setEta] = useState(s.eta || ""),
+    [owner, setOwner] = useState(s.owner_name),
+    [note, setNote] = useState("");
+  const base = "shipments/" + encodeURIComponent(s.id);
+  return (
+    <div className="panel">
+      <div className="title">
+        <h2>{s.container} · 详情</h2>
+        <button onClick={close}>关闭</button>
+      </div>
+      {s.change_note && <p>{s.change_note}</p>}
+      <div className="tools">
+        <label>
+          更新 ETA{" "}
+          <input
+            type="date"
+            value={eta}
+            onChange={(e) => setEta(e.target.value)}
+          />
+        </label>
+        <button
+          onClick={() =>
+            act(async () => {
+              await api(base + "/eta", "PUT", { eta, revision: s.revision });
+              await after();
+            })
+          }
+        >
+          保存 ETA
+        </button>
+      </div>
+      <label>
+        核对依据 / 交接说明
+        <input value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+      <div className="tools">
+        <input
+          aria-label="负责人"
+          value={owner}
+          onChange={(e) => setOwner(e.target.value)}
+        />
+        <button
+          disabled={!note}
+          onClick={() =>
+            act(async () => {
+              await api(base + "/handoff", "POST", { owner, note });
+              await after();
+            })
+          }
+        >
+          交接给负责人
+        </button>
+      </div>
+      {d.history.map((c) => (
+        <p key={c.id}>
+          {c.receipt_date} 收货 · {status(c.state)}　{c.evidence}{" "}
+          {c.state === "PENDING" && (
+            <button
+              disabled={!note}
+              onClick={() =>
+                act(async () => {
+                  await api("confirmations/" + c.id + "/confirm", "POST", {
+                    note,
+                  });
+                  await after();
+                })
+              }
+            >
+              人工确认
+            </button>
+          )}
+        </p>
+      ))}
+      {d.replies.map((r) => (
+        <div key={r.message_id}>
+          <small>客户回信 · {r.message_id}</small>
+          <pre>{r.body}</pre>
+        </div>
+      ))}
+      {d.handoffs.map((h) => (
+        <p key={h.id}>
+          {h.author} → {h.owner_name} · {h.note}
+        </p>
+      ))}
+    </div>
+  );
+}
+createRoot(document.getElementById("root")).render(<App />);
