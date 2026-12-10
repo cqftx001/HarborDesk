@@ -5,7 +5,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication(
-  scanBasePackages = { "io.harbordesk", "com.campushub.auth" }
+  scanBasePackages = "io.harbordesk"
 )
 @EnableScheduling
 public class HarborDesk {

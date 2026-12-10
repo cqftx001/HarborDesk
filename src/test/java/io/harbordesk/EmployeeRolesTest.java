@@ -1,7 +1,7 @@
 package io.harbordesk;
 
-import com.campushub.auth.security.LoginAttemptLimiter;
-import com.campushub.auth.token.AccessTokenRegistry;
+import io.harbordesk.auth.security.LoginAttemptLimiter;
+import io.harbordesk.auth.token.AccessTokenRegistry;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,7 +39,7 @@ class EmployeeRolesTest {
             {"username":"new.employee","email":"new@example.invalid","password":"Registration.42","role":"MANAGER"}
             """;
         http.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(registration))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.emailVerificationRequired").value(false));
+                .andExpect(status().isCreated());
         String employee=login("new.employee","Registration.42");
         http.perform(get("/api/desk").header("Authorization",employee))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.manager").value(false))

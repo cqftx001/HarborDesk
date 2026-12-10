@@ -1,7 +1,7 @@
 package io.harbordesk;
 
-import com.campushub.shared.error.BaseException;
-import com.campushub.shared.security.AuthenticatedAccount;
+import io.harbordesk.common.error.BaseException;
+import io.harbordesk.common.security.AuthenticatedAccount;
 import java.time.*;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
