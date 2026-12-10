@@ -3,3 +3,6 @@ data/
 web/node_modules/
 .env
 *.log
+.idea/
+*.iml
+.DS_Store
