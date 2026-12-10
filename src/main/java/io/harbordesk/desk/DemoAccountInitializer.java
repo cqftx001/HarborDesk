@@ -1,4 +1,4 @@
-package io.harbordesk;
+package io.harbordesk.desk;
 
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -9,11 +9,15 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/**
+ * Creates the operator and manager accounts on startup if they are missing. Demo mode uses a
+ * shared demo password; live mode requires real passwords and a JWT secret.
+ */
 @Configuration
-class DeskSetup {
+public class DemoAccountInitializer {
 
   @Bean
-  ApplicationRunner provision(
+  public ApplicationRunner provisionAccounts(
     JdbcTemplate db,
     PasswordEncoder passwords,
     TransactionTemplate tx,

@@ -24,6 +24,8 @@ public interface AuthAccountRepository extends JpaRepository<AuthAccount, UUID> 
 
     Optional<AuthAccount> findByEmail(String email);
 
+    Optional<AuthAccount> findByUsername(String username);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select account from AuthAccount account where account.id = :accountId")
     Optional<AuthAccount> findByIdForUpdate(@Param("accountId") UUID accountId);

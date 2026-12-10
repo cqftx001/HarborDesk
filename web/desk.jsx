@@ -73,8 +73,7 @@ function App() {
     }
   };
   useEffect(() => {
-    if (!new URLSearchParams(location.search).has("token"))
-      loadMe().catch(() => {});
+    loadMe().catch(() => {});
   }, []);
   async function reload() {
     const [s, n, t] = await Promise.all([
@@ -123,7 +122,7 @@ function App() {
         <span>港务运营</span>
         <aside>
           {me.user} · {me.manager ? "Manager" : "OP"}{" "}
-          <span>{me.email || "未登记邮箱"}{me.email && !me.emailVerified ? "（未验证）" : ""}</span>{" "}
+          <span>{me.email || "未登记邮箱"}</span>{" "}
           <button
             onClick={() =>
               action(async () => {
@@ -221,18 +220,18 @@ function App() {
                     <td>{s.customer}</td>
                     <td>{s.terminal}</td>
                     <td>
-                      {s.lookup_state === "FOUND"
+                      {s.lookupState === "FOUND"
                         ? s.eta
-                        : status(s.lookup_state)}
+                        : status(s.lookupState)}
                     </td>
                     <td>
                       <em>
-                        {s.change_note
+                        {s.changeNote
                           ? "需重新安排"
-                          : status(s.confirmation_state) || "待发通知"}
+                          : status(s.confirmationState) || "待发通知"}
                       </em>
                     </td>
-                    <td>{s.owner_name}</td>
+                    <td>{s.ownerName}</td>
                   </tr>
                 ))}
               </Grid>
@@ -333,8 +332,8 @@ function App() {
                   <h2>本批进度</h2>
                   <Grid heads={["运输编号", "处理结果"]}>
                     {progress.map((l) => (
-                      <tr key={l.shipment_id}>
-                        <td>{l.shipment_id}</td>
+                      <tr key={l.shipmentId}>
+                        <td>{l.shipmentId}</td>
                         <td>
                           {l.result === "PENDING"
                             ? "等待查询"
@@ -426,7 +425,7 @@ function App() {
                         );
                         setMsg(
                           "逐柜结果：" +
-                            JSON.parse(r.decisions)
+                            r.decisions
                               .map((x) => status(x.verdict))
                               .join("、"),
                         );
@@ -449,7 +448,7 @@ function App() {
                     <td>{status(t.kind)}</td>
                     <td>{t.note}</td>
                     <td>
-                      <button onClick={() => action(() => open(t.shipment_id))}>
+                      <button onClick={() => action(() => open(t.shipmentId))}>
                         核对
                       </button>
                     </td>
@@ -463,8 +462,8 @@ function App() {
             <>
               <Grid heads={["负责人", "当前待确认", "其中已超时"]}>
                 {report.map((r) => (
-                  <tr key={r.owner_name}>
-                    <td>{r.owner_name}</td>
+                  <tr key={r.ownerName}>
+                    <td>{r.ownerName}</td>
                     <td>{r.pending}</td>
                     <td>{r.overdue}</td>
                   </tr>
@@ -493,7 +492,7 @@ function App() {
 function Detail({ d, close, act, after }) {
   const s = d.shipment,
     [eta, setEta] = useState(s.eta || ""),
-    [owner, setOwner] = useState(s.owner_name),
+    [owner, setOwner] = useState(s.ownerName),
     [note, setNote] = useState("");
   const base = "shipments/" + encodeURIComponent(s.id);
   return (
@@ -502,7 +501,7 @@ function Detail({ d, close, act, after }) {
         <h2>{s.container} · 详情</h2>
         <button onClick={close}>关闭</button>
       </div>
-      {s.change_note && <p>{s.change_note}</p>}
+      {s.changeNote && <p>{s.changeNote}</p>}
       <div className="tools">
         <label>
           更新 ETA{" "}
@@ -547,7 +546,7 @@ function Detail({ d, close, act, after }) {
       </div>
       {d.history.map((c) => (
         <p key={c.id}>
-          {c.receipt_date} 收货 · {status(c.state)}　{c.evidence}{" "}
+          {c.receiptDate} 收货 · {status(c.state)}　{c.evidence}{" "}
           {c.state === "PENDING" && (
             <button
               disabled={!note}
@@ -566,14 +565,14 @@ function Detail({ d, close, act, after }) {
         </p>
       ))}
       {d.replies.map((r) => (
-        <div key={r.message_id}>
-          <small>客户回信 · {r.message_id}</small>
+        <div key={r.messageId}>
+          <small>客户回信 · {r.messageId}</small>
           <pre>{r.body}</pre>
         </div>
       ))}
       {d.handoffs.map((h) => (
         <p key={h.id}>
-          {h.author} → {h.owner_name} · {h.note}
+          {h.author} → {h.ownerName} · {h.note}
         </p>
       ))}
     </div>

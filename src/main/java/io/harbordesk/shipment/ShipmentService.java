@@ -1,0 +1,135 @@
+package io.harbordesk.shipment;
+
+import static io.harbordesk.common.web.ApiErrors.badRequest;
+import static io.harbordesk.common.web.ApiErrors.hasText;
+
+import io.harbordesk.auth.service.AccountDirectory;
+import io.harbordesk.common.web.ApiErrors;
+import io.harbordesk.notice.ConfirmationRepository;
+import io.harbordesk.notice.NoticeService;
+import io.harbordesk.reply.ReplyRepository;
+import io.harbordesk.task.TaskRepository;
+import java.time.LocalDate;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class ShipmentService {
+
+  private static final String EMAIL = "[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]+";
+
+  private final ShipmentRepository shipments;
+  private final ConfirmationRepository confirmations;
+  private final ReplyRepository replies;
+  private final TaskRepository tasks;
+  private final NoticeService noticeService;
+  private final AccountDirectory accounts;
+
+  public ShipmentService(
+    ShipmentRepository shipments,
+    ConfirmationRepository confirmations,
+    ReplyRepository replies,
+    TaskRepository tasks,
+    NoticeService noticeService,
+    AccountDirectory accounts
+  ) {
+    this.shipments = shipments;
+    this.confirmations = confirmations;
+    this.replies = replies;
+    this.tasks = tasks;
+    this.noticeService = noticeService;
+    this.accounts = accounts;
+  }
+
+  /**
+   * Creates shipments from sheet rows. A row whose id already exists is skipped, but only if its
+   * container, customer, email and terminal still match; otherwise the operator must check it.
+   *
+   * @return how many new shipments were created
+   */
+  @Transactional
+  public int create(List<NewShipment> rows, String operator) {
+    if (rows == null || rows.isEmpty() || rows.size() > 300) throw badRequest(
+      "选择 1 至 300 行"
+    );
+    int inserted = 0;
+    for (NewShipment row : rows) {
+      validate(row);
+      var existing = shipments.findById(row.id());
+      if (existing.isPresent()) {
+        Shipment s = existing.get();
+        if (
+          !row.container().equals(s.container()) ||
+          !row.customer().equals(s.customer()) ||
+          !row.recipient().equals(s.recipient()) ||
+          !row.terminal().equals(s.terminal())
+        ) throw badRequest("原单柜号、客户、邮箱或码头不匹配，请核对：" + row.id());
+        continue;
+      }
+      inserted += shipments.insert(row, operator);
+    }
+    return inserted;
+  }
+
+  private void validate(NewShipment row) {
+    if (
+      row == null ||
+      !hasText(row.id(), 100) ||
+      !hasText(row.customer(), 120) ||
+      !hasText(row.container(), 32) ||
+      !hasText(row.terminal(), 12) ||
+      !hasText(row.recipient(), 254) ||
+      !row.recipient().matches(EMAIL) ||
+      row.lookupState() == null ||
+      (row.lookupState() == LookupState.FOUND) != (row.eta() != null)
+    ) throw badRequest("表格字段或查询结果无效");
+  }
+
+  /**
+   * Saves a new ETA. If it moves past the receipt date already sent to the customer, only this
+   * shipment's plan is superseded and flagged; other containers in the same email stay valid.
+   */
+  @Transactional
+  public void updateEta(String id, LocalDate eta, int expectedRevision) {
+    if (eta == null) throw badRequest("ETA 必填");
+    Shipment s = shipments.findByIdForUpdate(id).orElseThrow(ApiErrors::notFound);
+    if (s.revision() != expectedRevision) throw ApiErrors.conflict("记录已变化，请刷新");
+    if (eta.equals(s.eta()) && s.lookupState() == LookupState.FOUND) return;
+    boolean conflict = s.receiptDate() != null && eta.isAfter(s.receiptDate());
+    String note = conflict
+      ? "ETA " + eta + " 晚于原收货日 " + s.receiptDate()
+      : s.changeNote();
+    if (conflict) noticeService.supersedeShipment(id);
+    shipments.updateEta(id, eta, note);
+  }
+
+  public List<ShipmentSummary> search(String query, int page, int size) {
+    if (
+      page < 0 || page > 100000 || size < 1 || size > 100 || query.length() > 120
+    ) throw badRequest("分页或搜索参数越界");
+    return shipments.search(query, page, size);
+  }
+
+  public ShipmentDetail detail(String id) {
+    return new ShipmentDetail(
+      shipments.findById(id).orElseThrow(ApiErrors::notFound),
+      confirmations.findHistory(id),
+      replies.findByShipment(id),
+      shipments.findHandoffs(id)
+    );
+  }
+
+  /** Moves a shipment and its open tasks to another operator, keeping a note of why. */
+  @Transactional
+  public void handoff(String id, String newOwner, String note, String author) {
+    if (!hasText(note, 800) || !hasText(newOwner, 64)) throw badRequest(
+      "请填写接手人和交接说明"
+    );
+    accounts.requireActive(newOwner);
+    shipments.findByIdForUpdate(id).orElseThrow(ApiErrors::notFound);
+    shipments.updateOwner(id, newOwner);
+    tasks.reassignOpenTasks(id, newOwner);
+    shipments.insertHandoff(id, author, newOwner, note);
+  }
+}

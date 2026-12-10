@@ -43,8 +43,7 @@ class EmployeeRolesTest {
         String employee=login("new.employee","Registration.42");
         http.perform(get("/api/desk").header("Authorization",employee))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.manager").value(false))
-                .andExpect(jsonPath("$.email").value("new@example.invalid"))
-                .andExpect(jsonPath("$.emailVerified").value(false));
+                .andExpect(jsonPath("$.email").value("new@example.invalid"));
         http.perform(get("/api/reports/today").header("Authorization",employee)).andExpect(status().isForbidden());
         http.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(registration))
                 .andExpect(status().isConflict());
