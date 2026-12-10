@@ -1,0 +1,31 @@
+                                                                         QUERY PLAN                                                                          
+-------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Gather Merge  (cost=5823.98..5824.56 rows=5 width=57) (actual time=10.179..11.540 rows=232 loops=1)
+   Workers Planned: 1
+   Workers Launched: 1
+   Buffers: shared hit=4138 read=260
+   ->  Sort  (cost=4823.97..4823.98 rows=5 width=57) (actual time=9.053..9.057 rows=116 loops=2)
+         Sort Key: t.kind, c.shipment_id
+         Sort Method: quicksort  Memory: 35kB
+         Buffers: shared hit=4138 read=260
+         Worker 0:  Sort Method: quicksort  Memory: 34kB
+         ->  Nested Loop  (cost=0.85..4823.91 rows=5 width=57) (actual time=7.020..9.000 rows=116 loops=2)
+               Buffers: shared hit=4130 read=260
+               ->  Nested Loop  (cost=0.42..4821.27 rows=5 width=38) (actual time=6.975..7.696 rows=116 loops=2)
+                     Buffers: shared hit=3461
+                     ->  Parallel Seq Scan on task t  (cost=0.00..4779.06 rows=5 width=31) (actual time=6.955..7.364 rows=116 loops=2)
+                           Filter: (is_open AND ((owner_name)::text = 'op7'::text))
+                           Rows Removed by Filter: 152684
+                           Buffers: shared hit=2532
+                     ->  Index Scan using confirmation_pkey on confirmation c  (cost=0.42..8.44 rows=1 width=14) (actual time=0.003..0.003 rows=1 loops=232)
+                           Index Cond: ((id)::text = (t.confirmation_id)::text)
+                           Buffers: shared hit=929
+               ->  Index Scan using shipment_pkey on shipment s  (cost=0.42..0.53 rows=1 width=19) (actual time=0.011..0.011 rows=1 loops=232)
+                     Index Cond: ((id)::text = (c.shipment_id)::text)
+                     Buffers: shared hit=669 read=260
+ Planning:
+   Buffers: shared hit=324 read=21
+ Planning Time: 1.250 ms
+ Execution Time: 11.610 ms
+(27 rows)
+

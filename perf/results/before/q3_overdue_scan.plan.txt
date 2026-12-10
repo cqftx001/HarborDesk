@@ -1,0 +1,28 @@
+                                                                                QUERY PLAN                                                                                
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=1.27..664.50 rows=100 width=7) (actual time=86.151..87.032 rows=100 loops=1)
+   Buffers: shared hit=64310 read=7561
+   ->  Unique  (cost=1.27..110999.46 rows=16736 width=7) (actual time=86.150..87.026 rows=100 loops=1)
+         Buffers: shared hit=64310 read=7561
+         ->  Nested Loop  (cost=1.27..110957.62 rows=16736 width=7) (actual time=86.148..87.000 rows=397 loops=1)
+               Buffers: shared hit=64310 read=7561
+               ->  Nested Loop Anti Join  (cost=0.85..88183.83 rows=16904 width=7) (actual time=86.120..86.528 rows=397 loops=1)
+                     Buffers: shared hit=62725 read=7558
+                     ->  Index Scan using confirmation_notice on confirmation c  (cost=0.42..70693.55 rows=21267 width=14) (actual time=75.569..77.215 rows=9997 loops=1)
+                           Filter: ((state)::text = 'PENDING'::text)
+                           Rows Removed by Filter: 645572
+                           Buffers: shared hit=32801 read=7490
+                     ->  Index Only Scan using task_confirmation_id_kind_key on task t  (cost=0.42..0.82 rows=1 width=7) (actual time=0.001..0.001 rows=1 loops=9997)
+                           Index Cond: ((confirmation_id = (c.id)::text) AND (kind = 'OVERDUE'::text))
+                           Heap Fetches: 0
+                           Buffers: shared hit=29924 read=68
+               ->  Index Scan using notice_pkey on notice n  (cost=0.42..1.35 rows=1 width=7) (actual time=0.001..0.001 rows=1 loops=397)
+                     Index Cond: ((id)::text = (c.notice_id)::text)
+                     Filter: (((delivery)::text = 'SENT'::text) AND (due_at <= CURRENT_TIMESTAMP))
+                     Buffers: shared hit=1585 read=3
+ Planning:
+   Buffers: shared hit=306 read=39
+ Planning Time: 1.305 ms
+ Execution Time: 87.077 ms
+(24 rows)
+

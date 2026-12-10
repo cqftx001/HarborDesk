@@ -42,6 +42,14 @@ public class TaskRepository {
     db.update("update task set is_open=false where confirmation_id=?", confirmationId);
   }
 
+  public void closeKind(String confirmationId, TaskKind kind) {
+    db.update(
+      "update task set is_open=false where confirmation_id=? and kind=?",
+      confirmationId,
+      kind.name()
+    );
+  }
+
   public void closeForShipment(String shipmentId) {
     db.update(
       "update task set is_open=false where confirmation_id in (select id from confirmation where shipment_id=?)",

@@ -241,3 +241,11 @@ pre {
     padding: 15px;
   }
 }
+td.quote {
+  white-space: normal;
+  min-width: 16em;
+  max-width: 24em;
+}
+td.actions button {
+  margin: 0 0.3em 0.3em 0;
+}

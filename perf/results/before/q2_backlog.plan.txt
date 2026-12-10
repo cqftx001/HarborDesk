@@ -1,0 +1,48 @@
+                                                                                  QUERY PLAN                                                                                  
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Finalize GroupAggregate  (cost=45829.48..45842.40 rows=50 width=20) (actual time=77.013..79.018 rows=50 loops=1)
+   Group Key: s.owner_name
+   Buffers: shared hit=11623 read=20060
+   ->  Gather Merge  (cost=45829.48..45841.15 rows=100 width=20) (actual time=77.008..79.001 rows=150 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=11623 read=20060
+         ->  Sort  (cost=44829.46..44829.58 rows=50 width=20) (actual time=75.187..75.191 rows=50 loops=3)
+               Sort Key: s.owner_name
+               Sort Method: quicksort  Memory: 27kB
+               Buffers: shared hit=11623 read=20060
+               Worker 0:  Sort Method: quicksort  Memory: 27kB
+               Worker 1:  Sort Method: quicksort  Memory: 27kB
+               ->  Partial HashAggregate  (cost=44827.55..44828.05 rows=50 width=20) (actual time=75.153..75.159 rows=50 loops=3)
+                     Group Key: s.owner_name
+                     Batches: 1  Memory Usage: 24kB
+                     Buffers: shared hit=11607 read=20060
+                     Worker 0:  Batches: 1  Memory Usage: 24kB
+                     Worker 1:  Batches: 1  Memory Usage: 24kB
+                     ->  Parallel Hash Join  (cost=39249.95..44716.78 rows=8861 width=12) (actual time=73.693..74.514 rows=6667 loops=3)
+                           Hash Cond: ((n.id)::text = (c.notice_id)::text)
+                           Buffers: shared hit=11607 read=20060
+                           ->  Parallel Seq Scan on notice n  (cost=0.00..4909.08 rows=104167 width=15) (actual time=0.007..6.296 rows=83333 loops=3)
+                                 Filter: ((delivery)::text = 'SENT'::text)
+                                 Buffers: shared hit=3607
+                           ->  Parallel Hash  (cost=39139.18..39139.18 rows=8861 width=11) (actual time=63.190..63.192 rows=6667 loops=3)
+                                 Buckets: 32768  Batches: 1  Memory Usage: 1216kB
+                                 Buffers: shared hit=7994 read=20060
+                                 ->  Parallel Hash Join  (cost=16641.10..39139.18 rows=8861 width=11) (actual time=61.021..62.462 rows=6667 loops=3)
+                                       Hash Cond: ((s.id)::text = (c.shipment_id)::text)
+                                       Buffers: shared hit=7994 read=20060
+                                       ->  Parallel Seq Scan on shipment s  (cost=0.00..20898.67 rows=416667 width=11) (actual time=0.022..19.378 rows=333333 loops=3)
+                                             Buffers: shared hit=199 read=16533
+                                       ->  Parallel Hash  (cost=16530.33..16530.33 rows=8861 width=14) (actual time=21.991..21.992 rows=6667 loops=3)
+                                             Buckets: 32768  Batches: 1  Memory Usage: 1248kB
+                                             Buffers: shared hit=7795 read=3527
+                                             ->  Parallel Seq Scan on confirmation c  (cost=0.00..16530.33 rows=8861 width=14) (actual time=20.145..20.802 rows=6667 loops=3)
+                                                   Filter: ((state)::text = 'PENDING'::text)
+                                                   Rows Removed by Filter: 326667
+                                                   Buffers: shared hit=7795 read=3527
+ Planning:
+   Buffers: shared hit=337 read=16
+ Planning Time: 1.050 ms
+ Execution Time: 79.115 ms
+(44 rows)
+

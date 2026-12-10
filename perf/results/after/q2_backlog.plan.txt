@@ -1,0 +1,51 @@
+                                                                                         QUERY PLAN                                                                                         
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Finalize GroupAggregate  (cost=41404.41..41417.33 rows=50 width=20) (actual time=60.616..61.899 rows=50 loops=1)
+   Group Key: s.owner_name
+   Buffers: shared hit=3331 read=17296
+   ->  Gather Merge  (cost=41404.41..41416.08 rows=100 width=20) (actual time=60.612..61.882 rows=150 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=3331 read=17296
+         ->  Sort  (cost=40404.39..40404.51 rows=50 width=20) (actual time=59.164..59.168 rows=50 loops=3)
+               Sort Key: s.owner_name
+               Sort Method: quicksort  Memory: 27kB
+               Buffers: shared hit=3331 read=17296
+               Worker 0:  Sort Method: quicksort  Memory: 27kB
+               Worker 1:  Sort Method: quicksort  Memory: 27kB
+               ->  Partial HashAggregate  (cost=40402.48..40402.98 rows=50 width=20) (actual time=59.135..59.140 rows=50 loops=3)
+                     Group Key: s.owner_name
+                     Batches: 1  Memory Usage: 24kB
+                     Buffers: shared hit=3315 read=17296
+                     Worker 0:  Batches: 1  Memory Usage: 24kB
+                     Worker 1:  Batches: 1  Memory Usage: 24kB
+                     ->  Parallel Hash Join  (cost=34839.88..40302.48 rows=8000 width=12) (actual time=57.665..58.485 rows=6667 loops=3)
+                           Hash Cond: ((n.id)::text = (c.notice_id)::text)
+                           Buffers: shared hit=3315 read=17296
+                           ->  Parallel Seq Scan on notice n  (cost=0.00..4909.08 rows=104167 width=15) (actual time=0.024..12.135 rows=83333 loops=3)
+                                 Filter: ((delivery)::text = 'SENT'::text)
+                                 Buffers: shared hit=36 read=3571
+                           ->  Parallel Hash  (cost=34739.88..34739.88 rows=8000 width=11) (actual time=41.154..41.155 rows=6667 loops=3)
+                                 Buckets: 32768  Batches: 1  Memory Usage: 1248kB
+                                 Buffers: shared hit=3273 read=13725
+                                 ->  Parallel Hash Join  (cost=12245.38..34739.88 rows=8000 width=11) (actual time=38.820..40.498 rows=6667 loops=3)
+                                       Hash Cond: ((s.id)::text = (c.shipment_id)::text)
+                                       Buffers: shared hit=3273 read=13725
+                                       ->  Parallel Seq Scan on shipment s  (cost=0.00..20898.67 rows=416667 width=11) (actual time=0.025..17.850 rows=333333 loops=3)
+                                             Buffers: shared hit=3072 read=13660
+                                       ->  Parallel Hash  (cost=12145.38..12145.38 rows=8000 width=14) (actual time=1.349..1.350 rows=6667 loops=3)
+                                             Buckets: 32768  Batches: 1  Memory Usage: 1248kB
+                                             Buffers: shared hit=201 read=65
+                                             ->  Parallel Bitmap Heap Scan on confirmation c  (cost=345.23..12145.38 rows=8000 width=14) (actual time=0.163..0.685 rows=6667 loops=3)
+                                                   Recheck Cond: ((state)::text = 'PENDING'::text)
+                                                   Heap Blocks: exact=138
+                                                   Buffers: shared hit=201 read=65
+                                                   ->  Bitmap Index Scan on confirmation_state_notice  (cost=0.00..340.43 rows=19200 width=0) (actual time=0.444..0.444 rows=20000 loops=1)
+                                                         Index Cond: ((state)::text = 'PENDING'::text)
+                                                         Buffers: shared read=38
+ Planning:
+   Buffers: shared hit=367 read=2
+ Planning Time: 1.003 ms
+ Execution Time: 61.997 ms
+(47 rows)
+

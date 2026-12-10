@@ -22,6 +22,12 @@ const label = {
   ERROR: "需人工核对",
 };
 const status = (v) => label[v] || v;
+const aiVerdict = {
+  CONFIRMED: "同意，但未点名柜号",
+  PENDING: "待定，依据不足",
+  RESCHEDULE: "要求改期",
+  REVIEW: "不明确",
+};
 function Grid({ heads, children }) {
   return (
     <div className="scroll">
@@ -54,6 +60,7 @@ function App() {
     [progress, setProgress] = useState([]);
   const [notices, setNotices] = useState([]),
     [tasks, setTasks] = useState([]),
+    [reviews, setReviews] = useState([]),
     [report, setReport] = useState([]),
     [detail, setDetail] = useState(null);
   const [notice, setNotice] = useState(""),
@@ -76,14 +83,16 @@ function App() {
     loadMe().catch(() => {});
   }, []);
   async function reload() {
-    const [s, n, t] = await Promise.all([
+    const [s, n, t, r] = await Promise.all([
       api("shipments?page=" + page + "&q=" + encodeURIComponent(q)),
       api("notices"),
       api("tasks"),
+      api("reviews"),
     ]);
     setShips(s);
     setNotices(n);
     setTasks(t);
+    setReviews(r);
     if (batch) setProgress(await api("batches/" + encodeURIComponent(batch)));
     if (me?.manager && view === "主管简报")
       setReport(await api("reports/today"));
@@ -102,6 +111,7 @@ function App() {
     "货柜台账",
     "表格导入",
     "邮件与回信",
+    "回信核对",
     "我的待办",
     ...(me?.manager ? ["主管简报"] : []),
   ];
@@ -437,6 +447,80 @@ function App() {
                   </button>
                 </div>
               )}
+            </>
+          )}
+          {view === "回信核对" && (
+            <>
+              <p>
+                模型读出的结论只是建议，改期和不明确的回信都要在这里由你确认后才生效。
+              </p>
+              <Grid
+                heads={[
+                  "柜号 / 客户",
+                  "原定收货日",
+                  "AI 结论",
+                  "客户提议日期",
+                  "原因 / 要求",
+                  "依据原文",
+                  "处理",
+                ]}
+              >
+                {reviews.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      {r.container}
+                      <small>{r.customer}</small>
+                    </td>
+                    <td>{r.receiptDate}</td>
+                    <td>
+                      <em>{aiVerdict[r.verdict] || "未识别"}</em>
+                    </td>
+                    <td>{r.proposedDate || "—"}</td>
+                    <td>{r.reason || "—"}</td>
+                    <td className="quote">
+                      {r.quote ? <q>{r.quote}</q> : "—"}
+                      <small>{r.messageId}</small>
+                    </td>
+                    <td className="actions">
+                      {(r.proposedDate || r.verdict === "CONFIRMED") && (
+                        <button
+                          className="primary"
+                          disabled={busy}
+                          onClick={() =>
+                            action(async () => {
+                              const x = await api(
+                                "reviews/" + r.id + "/accept",
+                                "POST",
+                              );
+                              setMsg(r.container + "：" + x.result);
+                              await reload();
+                            })
+                          }
+                        >
+                          {r.proposedDate
+                            ? "按 " + r.proposedDate + " 重发通知"
+                            : "采纳确认"}
+                        </button>
+                      )}
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          action(async () => {
+                            await api("reviews/" + r.id + "/dismiss", "POST");
+                            await reload();
+                          })
+                        }
+                      >
+                        驳回
+                      </button>
+                      <button onClick={() => action(() => open(r.shipmentId))}>
+                        详情
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </Grid>
+              {!reviews.length && <p>没有需要核对的回信。</p>}
             </>
           )}
           {view === "我的待办" && (
