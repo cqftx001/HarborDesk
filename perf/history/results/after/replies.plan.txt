@@ -1,0 +1,20 @@
+                                                                            QUERY PLAN                                                                            
+------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=16.90..16.91 rows=1 width=239) (actual time=0.060..0.061 rows=1 loops=1)
+   Sort Key: r.created_at DESC
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=8 read=3
+   ->  Nested Loop  (cost=0.84..16.89 rows=1 width=239) (actual time=0.041..0.043 rows=1 loops=1)
+         Buffers: shared hit=5 read=3
+         ->  Index Scan using confirmation_shipment_id_revision_key on confirmation c  (cost=0.42..8.44 rows=1 width=7) (actual time=0.015..0.016 rows=1 loops=1)
+               Index Cond: ((shipment_id)::text = 'S100000'::text)
+               Buffers: shared hit=4
+         ->  Index Scan using reply_notice on reply r  (cost=0.42..8.44 rows=1 width=246) (actual time=0.024..0.024 rows=1 loops=1)
+               Index Cond: ((notice_id)::text = (c.notice_id)::text)
+               Buffers: shared hit=1 read=3
+ Planning:
+   Buffers: shared hit=308 read=12
+ Planning Time: 0.938 ms
+ Execution Time: 0.086 ms
+(16 rows)
+

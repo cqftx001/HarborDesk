@@ -1,0 +1,29 @@
+                                                                                                        QUERY PLAN                                                                                                        
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=957.81..957.84 rows=15 width=620) (actual time=0.065..0.066 rows=0 loops=1)
+   Buffers: shared hit=6 read=3
+   ->  Sort  (cost=957.81..957.84 rows=15 width=620) (actual time=0.064..0.065 rows=0 loops=1)
+         Sort Key: s.created_at DESC, s.id DESC
+         Sort Method: quicksort  Memory: 25kB
+         Buffers: shared hit=6 read=3
+         ->  Nested Loop Left Join  (cost=772.20..957.51 rows=15 width=620) (actual time=0.044..0.045 rows=0 loops=1)
+               Buffers: shared read=3
+               ->  Bitmap Heap Scan on shipment s  (cost=771.77..830.69 rows=15 width=604) (actual time=0.043..0.045 rows=0 loops=1)
+                     Recheck Cond: (((customer)::text = 'Cust100000'::text) AND (created_at >= '2025-03-01 00:00:00+00'::timestamp with time zone) AND (created_at < '2025-04-01 00:00:00+00'::timestamp with time zone))
+                     Buffers: shared read=3
+                     ->  BitmapAnd  (cost=771.77..771.77 rows=15 width=0) (actual time=0.042..0.044 rows=0 loops=1)
+                           Buffers: shared read=3
+                           ->  Bitmap Index Scan on shipment_customer  (cost=0.00..8.16 rows=498 width=0) (actual time=0.042..0.042 rows=0 loops=1)
+                                 Index Cond: ((customer)::text = 'Cust100000'::text)
+                                 Buffers: shared read=3
+                           ->  Bitmap Index Scan on shipment_created  (cost=0.00..763.35 rows=29893 width=0) (never executed)
+                                 Index Cond: ((created_at >= '2025-03-01 00:00:00+00'::timestamp with time zone) AND (created_at < '2025-04-01 00:00:00+00'::timestamp with time zone))
+               ->  Index Scan using confirmation_shipment_id_revision_key on confirmation c  (cost=0.42..8.45 rows=1 width=23) (never executed)
+                     Index Cond: ((shipment_id)::text = (s.id)::text)
+                     Filter: ((state)::text <> 'SUPERSEDED'::text)
+ Planning:
+   Buffers: shared hit=460
+ Planning Time: 1.200 ms
+ Execution Time: 0.113 ms
+(25 rows)
+

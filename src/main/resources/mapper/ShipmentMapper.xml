@@ -8,15 +8,30 @@
     left join confirmation c on c.shipment_id=s.id and c.state!='SUPERSEDED'
   </sql>
 
-  <select id="findSummaries" resultType="io.harbordesk.shipment.ShipmentSummary">
+  <!--
+    Each branch is a small index range, so finished history is never read. Losing the current
+    confirmation (ETA moved, notice cancelled) always sets change_note, and sending a plan clears it.
+  -->
+  <select id="findUnfinished" resultType="io.harbordesk.shipment.ShipmentSummary">
+    <include refid="summary"/>
+    where s.id in (
+      select shipment_id from confirmation where state='PENDING'
+      union select id from shipment where receipt_date is null
+      union select id from shipment where change_note is not null
+    )
+    order by s.created_at desc,s.id desc limit #{limit}
+  </select>
+
+  <select id="findHistory" resultType="io.harbordesk.shipment.ShipmentSummary">
     <include refid="summary"/>
     <where>
-      <if test="like != null">
-        lower(s.container) like #{like} or lower(s.customer) like #{like}
-        or lower(s.owner_name) like #{like}
-      </if>
+      <if test="container != null">and s.container=#{container}</if>
+      <if test="customer != null">and s.customer=#{customer}</if>
+      <if test="from != null">and s.created_at&gt;=#{from}</if>
+      <if test="before != null">and s.created_at&lt;#{before}</if>
+      <if test="cursor != null">and (s.created_at,s.id)&lt;(#{cursor.createdAt},#{cursor.id})</if>
     </where>
-    order by s.created_at desc,s.id limit #{limit} offset #{offset}
+    order by s.created_at desc,s.id desc limit #{limit}
   </select>
 
   <select id="findAllSummaries" resultType="io.harbordesk.shipment.ShipmentSummary">

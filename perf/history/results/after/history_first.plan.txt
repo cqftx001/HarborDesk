@@ -1,0 +1,18 @@
+                                                                             QUERY PLAN                                                                             
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.85..13.36 rows=21 width=620) (actual time=0.041..0.064 rows=21 loops=1)
+   Buffers: shared hit=65 read=3
+   ->  Nested Loop Left Join  (cost=0.85..595774.86 rows=1000000 width=620) (actual time=0.041..0.062 rows=21 loops=1)
+         Buffers: shared hit=65 read=3
+         ->  Index Scan Backward using shipment_created on shipment s  (cost=0.42..69086.86 rows=1000000 width=604) (actual time=0.034..0.037 rows=21 loops=1)
+               Buffers: shared hit=2 read=3
+         ->  Index Scan using confirmation_shipment_id_revision_key on confirmation c  (cost=0.42..0.52 rows=1 width=23) (actual time=0.001..0.001 rows=0 loops=21)
+               Index Cond: ((shipment_id)::text = (s.id)::text)
+               Filter: ((state)::text <> 'SUPERSEDED'::text)
+               Buffers: shared hit=63
+ Planning:
+   Buffers: shared hit=435
+ Planning Time: 0.961 ms
+ Execution Time: 0.093 ms
+(14 rows)
+

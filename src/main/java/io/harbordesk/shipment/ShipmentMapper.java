@@ -2,15 +2,15 @@ package io.harbordesk.shipment;
 
 import io.harbordesk.common.util.Ids;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
-/** Shipment SQL. The ledger reads (search, export) are dynamic and live in ShipmentMapper.xml. */
+/** Shipment SQL. Reads that join the current confirmation live in ShipmentMapper.xml. */
 @Mapper
 public interface ShipmentMapper {
 
@@ -67,13 +67,18 @@ public interface ShipmentMapper {
   )
   void requestNewNotice(String noticeId);
 
-  /** Matches container, customer or owner, ignoring case; an empty query lists everything. */
-  default List<ShipmentSummary> search(String query, int page, int size) {
-    String like = query.isEmpty() ? null : "%" + query.toLowerCase(Locale.ROOT) + "%";
-    return findSummaries(like, size, page * size);
-  }
+  /** Shipments that still need work: not planned yet, waiting for the customer, or to re-plan. */
+  List<ShipmentSummary> findUnfinished(int limit);
 
-  List<ShipmentSummary> findSummaries(String like, int limit, int offset);
+  /** Newest first, starting after the cursor row. Every condition is optional. */
+  List<ShipmentSummary> findHistory(
+    String container,
+    String customer,
+    OffsetDateTime from,
+    OffsetDateTime before,
+    HistoryCursor cursor,
+    int limit
+  );
 
   List<ShipmentSummary> findAllSummaries();
 

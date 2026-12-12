@@ -1,0 +1,27 @@
+                                                                                  QUERY PLAN                                                                                  
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=11357.87..11357.87 rows=1 width=239) (actual time=13.435..14.429 rows=1 loops=1)
+   Sort Key: r.created_at DESC
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=113 read=8921
+   ->  Gather  (cost=1008.46..11357.86 rows=1 width=239) (actual time=13.351..14.400 rows=1 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=110 read=8921
+         ->  Hash Join  (cost=8.46..10357.76 rows=1 width=239) (actual time=8.467..11.874 rows=0 loops=3)
+               Hash Cond: ((r.notice_id)::text = (c.notice_id)::text)
+               Buffers: shared hit=110 read=8921
+               ->  Parallel Seq Scan on reply r  (cost=0.00..9958.67 rows=104167 width=246) (actual time=0.011..7.341 rows=83333 loops=3)
+                     Buffers: shared read=8917
+               ->  Hash  (cost=8.44..8.44 rows=1 width=7) (actual time=0.025..0.025 rows=1 loops=3)
+                     Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                     Buffers: shared hit=10 read=4
+                     ->  Index Scan using confirmation_shipment_id_revision_key on confirmation c  (cost=0.42..8.44 rows=1 width=7) (actual time=0.021..0.021 rows=1 loops=3)
+                           Index Cond: ((shipment_id)::text = 'S100000'::text)
+                           Buffers: shared hit=10 read=4
+ Planning:
+   Buffers: shared hit=305 read=9 dirtied=1
+ Planning Time: 0.861 ms
+ Execution Time: 14.460 ms
+(23 rows)
+

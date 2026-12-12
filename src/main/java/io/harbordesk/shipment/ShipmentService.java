@@ -10,13 +10,20 @@ import io.harbordesk.notice.NoticeService;
 import io.harbordesk.reply.ReplyMapper;
 import io.harbordesk.task.TaskMapper;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ShipmentService {
 
+  private static final int MAX_UNFINISHED = 1000;
+  private static final int HISTORY_PAGE = 20;
+  /** Operators pick dates on the China calendar, whatever zone the server runs in. */
+  private static final ZoneId DESK_ZONE = ZoneId.of("Asia/Shanghai");
   private static final String EMAIL = "[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]+";
 
   private final ShipmentMapper shipments;
@@ -104,11 +111,44 @@ public class ShipmentService {
     shipments.updateEta(id, eta, note);
   }
 
-  public List<ShipmentSummary> search(String query, int page, int size) {
-    if (
-      page < 0 || page > 100000 || size < 1 || size > 100 || query.length() > 120
-    ) throw badRequest("分页或搜索参数越界");
-    return shipments.search(query, page, size);
+  /** Today's work, normally 100 to 200 rows, so it is returned whole and filtered in the browser. */
+  public List<ShipmentSummary> unfinished() {
+    return shipments.findUnfinished(MAX_UNFINISHED);
+  }
+
+  /**
+   * Past and present shipments, newest first. Pages continue after the last row seen instead of
+   * counting rows to skip, so page 1000 costs the same as page 1.
+   */
+  public HistoryPage history(
+    String container,
+    String customer,
+    LocalDate from,
+    LocalDate to,
+    String cursor
+  ) {
+    if (container != null && container.length() > 32) throw badRequest("柜号过长");
+    if (customer != null && customer.length() > 120) throw badRequest("客户名过长");
+    if (from != null && to != null && from.isAfter(to)) throw badRequest("开始日期晚于结束日期");
+    List<ShipmentSummary> rows = shipments.findHistory(
+      blankToNull(container == null ? null : container.toUpperCase(Locale.ROOT)),
+      blankToNull(customer),
+      from == null ? null : startOfDay(from),
+      to == null ? null : startOfDay(to.plusDays(1)),
+      cursor == null || cursor.isBlank() ? null : HistoryCursor.decode(cursor),
+      HISTORY_PAGE + 1
+    );
+    if (rows.size() <= HISTORY_PAGE) return new HistoryPage(rows, null);
+    List<ShipmentSummary> page = rows.subList(0, HISTORY_PAGE);
+    return new HistoryPage(page, HistoryCursor.after(page.getLast()).encode());
+  }
+
+  private static String blankToNull(String text) {
+    return text == null || text.isBlank() ? null : text.strip();
+  }
+
+  private static OffsetDateTime startOfDay(LocalDate day) {
+    return day.atStartOfDay(DESK_ZONE).toOffsetDateTime();
   }
 
   public ShipmentDetail detail(String id) {

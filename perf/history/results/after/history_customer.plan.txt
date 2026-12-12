@@ -1,0 +1,19 @@
+                                                                          QUERY PLAN                                                                          
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.85..3192.37 rows=21 width=620) (actual time=121.537..121.542 rows=0 loops=1)
+   Buffers: shared hit=9706 read=14933
+   ->  Nested Loop Left Join  (cost=0.85..75685.45 rows=498 width=620) (actual time=121.536..121.541 rows=0 loops=1)
+         Buffers: shared hit=9706 read=14933
+         ->  Index Scan Backward using shipment_created on shipment s  (cost=0.42..71586.86 rows=498 width=604) (actual time=121.536..121.540 rows=0 loops=1)
+               Filter: ((customer)::text = 'Cust100000'::text)
+               Rows Removed by Filter: 1000000
+               Buffers: shared hit=9706 read=14933
+         ->  Index Scan using confirmation_shipment_id_revision_key on confirmation c  (cost=0.42..8.22 rows=1 width=23) (never executed)
+               Index Cond: ((shipment_id)::text = (s.id)::text)
+               Filter: ((state)::text <> 'SUPERSEDED'::text)
+ Planning:
+   Buffers: shared hit=452
+ Planning Time: 1.160 ms
+ Execution Time: 121.576 ms
+(15 rows)
+

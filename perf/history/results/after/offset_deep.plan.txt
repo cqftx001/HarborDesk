@@ -1,0 +1,26 @@
+                                                                                    QUERY PLAN                                                                                    
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=359318.77..359326.74 rows=20 width=620) (actual time=659.147..662.617 rows=20 loops=1)
+   Buffers: shared hit=3595582 read=32352 written=48
+   ->  Gather Merge  (cost=1000.87..399131.87 rows=1000000 width=620) (actual time=16.922..637.800 rows=900020 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=3595582 read=32352 written=48
+         ->  Nested Loop Left Join  (cost=0.85..282707.04 rows=416667 width=620) (actual time=3.552..476.183 rows=300196 loops=3)
+               Buffers: shared hit=3595582 read=32352 written=48
+               ->  Parallel Index Scan Backward using shipment_created on shipment s  (cost=0.42..63253.53 rows=416667 width=604) (actual time=0.023..43.362 rows=300196 loops=3)
+                     Buffers: shared hit=8604 read=17026 written=28
+               ->  Index Scan using confirmation_shipment_id_revision_key on confirmation c  (cost=0.42..0.52 rows=1 width=23) (actual time=0.001..0.001 rows=1 loops=900588)
+                     Index Cond: ((shipment_id)::text = (s.id)::text)
+                     Filter: ((state)::text <> 'SUPERSEDED'::text)
+                     Buffers: shared hit=3586978 read=15326 written=20
+ Planning:
+   Buffers: shared hit=435
+ Planning Time: 1.046 ms
+ JIT:
+   Functions: 26
+   Options: Inlining false, Optimization false, Expressions true, Deforming true
+   Timing: Generation 1.119 ms, Inlining 0.000 ms, Optimization 0.672 ms, Emission 15.801 ms, Total 17.592 ms
+ Execution Time: 671.773 ms
+(22 rows)
+

@@ -13,14 +13,19 @@ import io.harbordesk.notice.NoticeMapper;
 import io.harbordesk.reply.ReplyDecision;
 import io.harbordesk.reply.ReplyMapper;
 import io.harbordesk.reply.SuggestionMapper;
+import io.harbordesk.shipment.HistoryPage;
 import io.harbordesk.shipment.LookupState;
 import io.harbordesk.shipment.NewShipment;
 import io.harbordesk.shipment.ShipmentMapper;
+import io.harbordesk.shipment.ShipmentService;
+import io.harbordesk.shipment.ShipmentSummary;
 import io.harbordesk.task.TaskKind;
 import io.harbordesk.task.TaskMapper;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -57,6 +63,8 @@ class MapperTest {
   @Autowired TaskMapper tasks;
   @Autowired ImportBatchMapper batches;
   @Autowired TransactionTemplate tx;
+  @Autowired ShipmentService service;
+  @Autowired JdbcTemplate db;
 
   final LocalDate eta = LocalDate.of(2027, 1, 5);
   String owner, ship, notice, item;
@@ -117,19 +125,75 @@ class MapperTest {
   }
 
   @Test
-  void searchFiltersOnlyWhenAQueryIsGiven() {
-    var hit = shipments.search(owner.toUpperCase(), 0, 10);
-    assertThat(hit).hasSize(1);
-    assertThat(hit.getFirst().confirmationState()).isEqualTo(ConfirmationState.PENDING);
-    assertThat(hit.getFirst().confirmationId()).isEqualTo(item);
-    assertThat(shipments.search("no-such-" + owner, 0, 10)).isEmpty();
-    // Input is bound as a parameter, never spliced into the SQL.
-    assertThat(shipments.search("' or 1=1 --", 0, 10)).isEmpty();
-    assertThat(shipments.search("", 0, 1)).hasSize(1);
+  void unfinishedFollowsTheWorkStillToDo() {
+    String fresh = insertShipment("Acme"); // imported, never planned
+    assertThat(unfinished()).contains(ship, fresh);
     assertThat(shipments.findAllSummaries()).extracting("id").contains(ship);
 
-    confirmations.supersedeForShipment(ship); // a superseded plan leaves the row without a state
-    assertThat(shipments.search(owner, 0, 10).getFirst().confirmationState()).isNull();
+    confirmations.markConfirmed(item, "ok");
+    assertThat(unfinished()).contains(fresh).doesNotContain(ship);
+
+    shipments.updateEta(ship, eta.plusDays(9), "late"); // plan lost: needs a new one
+    confirmations.supersedeForShipment(ship);
+    var row = shipments.findUnfinished(1000).stream().filter(s -> s.id().equals(ship)).findFirst().orElseThrow();
+    assertThat(row.confirmationState()).isNull();
+    assertThat(row.changeNote()).isEqualTo("late");
+  }
+
+  @Test
+  void historyFiltersAreOptionalAndBound() {
+    String container = shipments.findById(ship).orElseThrow().container();
+    var found = history(container, null, null).getFirst();
+    assertThat(found.id()).isEqualTo(ship);
+    assertThat(found.confirmationId()).isEqualTo(item);
+    assertThat(found.confirmationState()).isEqualTo(ConfirmationState.PENDING);
+    assertThat(found.createdAt()).isNotNull();
+    assertThat(history(container, "someone else", null)).isEmpty();
+    assertThat(history("' or 1=1 --", null, null)).isEmpty();
+    assertThat(history(null, null, null)).isNotEmpty();
+
+    var now = OffsetDateTime.now(ZoneOffset.UTC);
+    assertThat(shipments.findHistory(container, null, now.minusDays(1), now.plusDays(1), null, 5)).hasSize(1);
+    assertThat(shipments.findHistory(container, null, now.plusDays(1), null, null, 5)).isEmpty();
+    assertThat(shipments.findHistory(container, null, null, now.minusDays(1), null, 5)).isEmpty();
+  }
+
+  /** 45 rows in three groups sharing one timestamp each, so page borders fall inside a group. */
+  @Test
+  void pagesNeitherRepeatNorSkipRows() {
+    String customer = "Paging " + owner;
+    var expected = new HashSet<String>();
+    for (int i = 0; i < 45; i++) {
+      String id = insertShipment(customer);
+      db.update("update shipment set created_at=? where id=?",
+        OffsetDateTime.parse("2026-03-0" + (1 + i / 15) + "T00:00:00.123456Z"), id);
+      expected.add(id);
+    }
+    var seen = new ArrayList<String>();
+    String cursor = null;
+    int pages = 0;
+    do {
+      HistoryPage page = service.history(null, customer, null, null, cursor);
+      page.items().forEach(s -> seen.add(s.id()));
+      cursor = page.next();
+      pages++;
+      insertShipment(customer); // newer rows arriving while paging do not shift later pages
+    } while (cursor != null);
+    assertThat(pages).isEqualTo(3);
+    assertThat(seen).doesNotHaveDuplicates().containsExactlyInAnyOrderElementsOf(expected);
+    assertThatThrownBy(() -> service.history(null, null, null, null, "not-a-cursor"))
+      .hasMessageContaining("翻页位置无效");
+  }
+
+  @Test
+  void historyDatesFollowTheChinaCalendar() {
+    String customer = "Zone " + owner;
+    String id = insertShipment(customer);
+    // 00:30 on 2 March in Shanghai is still 1 March in UTC.
+    db.update("update shipment set created_at=? where id=?", OffsetDateTime.parse("2026-03-01T16:30:00Z"), id);
+    LocalDate first = LocalDate.of(2026, 3, 1), second = first.plusDays(1);
+    assertThat(service.history(null, customer, second, second, null).items()).hasSize(1);
+    assertThat(service.history(null, customer, first, first, null).items()).isEmpty();
   }
 
   @Test
@@ -253,5 +317,21 @@ class MapperTest {
       other.executeWithoutResult(s -> shipments.updateOwner(ship, "someone-else"));
       assertThat(shipments.findById(ship).orElseThrow().ownerName()).isEqualTo("someone-else");
     });
+  }
+
+  private List<String> unfinished() {
+    return shipments.findUnfinished(1000).stream().map(ShipmentSummary::id).toList();
+  }
+
+  private List<ShipmentSummary> history(String container, String customer, OffsetDateTime from) {
+    return shipments.findHistory(container, customer, from, null, null, 20);
+  }
+
+  private String insertShipment(String customer) {
+    String id = Ids.newId();
+    shipments.insert(
+      new NewShipment(id, "X" + id.substring(0, 8), customer, "a@example.invalid", "W182", eta, LookupState.FOUND),
+      owner);
+    return id;
   }
 }

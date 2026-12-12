@@ -1,0 +1,35 @@
+                                                                         QUERY PLAN                                                                         
+------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=480747.70..480747.81 rows=1 width=620) (actual time=526.752..542.193 rows=20 loops=1)
+   Buffers: shared hit=15279 read=12928, temp read=53358 written=55509
+   ->  Gather Merge  (cost=383518.61..480747.70 rows=833334 width=620) (actual time=347.781..515.604 rows=900020 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=15279 read=12928, temp read=53358 written=55509
+         ->  Sort  (cost=382518.59..383560.25 rows=416667 width=620) (actual time=340.338..370.009 rows=300257 loops=3)
+               Sort Key: s.created_at DESC, s.id DESC
+               Sort Method: external merge  Disk: 43880kB
+               Buffers: shared hit=15279 read=12928, temp read=53358 written=55509
+               Worker 0:  Sort Method: external merge  Disk: 44136kB
+               Worker 1:  Sort Method: external merge  Disk: 44024kB
+               ->  Parallel Hash Right Join  (cost=58253.00..112905.77 rows=416667 width=620) (actual time=124.289..198.999 rows=333333 loops=3)
+                     Hash Cond: ((c.shipment_id)::text = (s.id)::text)
+                     Buffers: shared hit=15189 read=12928, temp read=21355 written=22448
+                     ->  Parallel Seq Scan on confirmation c  (cost=0.00..16529.07 rows=416646 width=23) (actual time=0.037..25.893 rows=333317 loops=3)
+                           Filter: ((state)::text <> 'SUPERSEDED'::text)
+                           Buffers: shared hit=6067 read=5254
+                     ->  Parallel Hash  (cost=20898.67..20898.67 rows=416667 width=604) (actual time=58.779..58.780 rows=333333 loops=3)
+                           Buckets: 16384  Batches: 128  Memory Usage: 1280kB
+                           Buffers: shared hit=9058 read=7674, temp written=16304
+                           ->  Parallel Seq Scan on shipment s  (cost=0.00..20898.67 rows=416667 width=604) (actual time=0.019..15.858 rows=333333 loops=3)
+                                 Buffers: shared hit=9058 read=7674
+ Planning:
+   Buffers: shared hit=365
+ Planning Time: 0.886 ms
+ JIT:
+   Functions: 35
+   Options: Inlining false, Optimization false, Expressions true, Deforming true
+   Timing: Generation 1.164 ms, Inlining 0.000 ms, Optimization 0.717 ms, Emission 15.203 ms, Total 17.084 ms
+ Execution Time: 552.984 ms
+(31 rows)
+

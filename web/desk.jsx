@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, logout } from "./session";
 import AuthPage from "./AuthPage";
@@ -44,6 +44,7 @@ function Grid({ heads, children }) {
     </div>
   );
 }
+const emptyFilter = { container: "", customer: "", from: "", to: "" };
 function App() {
   const [me, setMe] = useState(null),
     [view, setView] = useState("货柜台账"),
@@ -51,7 +52,9 @@ function App() {
     [busy, setBusy] = useState(false);
   const [ships, setShips] = useState([]),
     [q, setQ] = useState(""),
-    [page, setPage] = useState(0),
+    [tab, setTab] = useState("未完成"),
+    [filter, setFilter] = useState(emptyFilter),
+    [history, setHistory] = useState({ items: [], next: null }),
     [selected, select] = useState([]),
     [date, setDate] = useState("");
   const [preview, setPreview] = useState([]),
@@ -84,7 +87,7 @@ function App() {
   }, []);
   async function reload() {
     const [s, n, t, r] = await Promise.all([
-      api("shipments?page=" + page + "&q=" + encodeURIComponent(q)),
+      api("shipments"),
       api("notices"),
       api("tasks"),
       api("reviews"),
@@ -102,11 +105,31 @@ function App() {
     reload().catch((e) => setMsg(e.message));
     const timer = setInterval(() => reload().catch(() => {}), 4000);
     return () => clearInterval(timer);
-  }, [me, q, page, batch, view]);
+  }, [me, batch, view]);
   const toggle = (xs, x) =>
     xs.includes(x) ? xs.filter((v) => v !== x) : [...xs, x];
   const open = async (id) =>
     setDetail(await api("shipments/" + encodeURIComponent(id)));
+  async function searchHistory(cursor) {
+    const params = new URLSearchParams(
+      Object.entries(filter).filter(([, v]) => v.trim()),
+    );
+    if (cursor) params.set("cursor", cursor);
+    const page = await api("shipments/history?" + params);
+    setHistory((h) => ({
+      items: cursor ? [...h.items, ...page.items] : page.items,
+      next: page.next,
+    }));
+  }
+  const word = q.trim().toLowerCase();
+  const rows =
+    tab === "历史查询"
+      ? history.items
+      : ships.filter((s) =>
+          [s.container, s.customer, s.ownerName].some((v) =>
+            v.toLowerCase().includes(word),
+          ),
+        );
   const nav = [
     "货柜台账",
     "表格导入",
@@ -177,16 +200,85 @@ function App() {
           {view === "货柜台账" && (
             <>
               <div className="tools">
-                <input
-                  aria-label="搜索"
-                  placeholder="搜索柜号、客户、负责人"
-                  value={q}
-                  onChange={(e) => {
-                    setQ(e.target.value);
-                    setPage(0);
+                {["未完成", "历史查询"].map((t) => (
+                  <button
+                    key={t}
+                    className={t === tab ? "primary" : ""}
+                    onClick={() => {
+                      setTab(t);
+                      select([]);
+                      if (t === "历史查询") action(() => searchHistory());
+                    }}
+                  >
+                    {t}
+                    {t === "未完成" && `（${ships.length}）`}
+                  </button>
+                ))}
+              </div>
+              {tab === "历史查询" && (
+                <form
+                  className="tools"
+                  onSubmit={(e) => {
+                    e.preventDefault();
                     select([]);
+                    action(() => searchHistory());
                   }}
-                />
+                >
+                  <input
+                    aria-label="柜号"
+                    placeholder="完整柜号"
+                    value={filter.container}
+                    onChange={(e) =>
+                      setFilter({ ...filter, container: e.target.value })
+                    }
+                  />
+                  <input
+                    aria-label="客户"
+                    placeholder="客户全名"
+                    value={filter.customer}
+                    onChange={(e) =>
+                      setFilter({ ...filter, customer: e.target.value })
+                    }
+                  />
+                  <label>
+                    建单日期{" "}
+                    <input
+                      type="date"
+                      aria-label="开始日期"
+                      value={filter.from}
+                      onChange={(e) =>
+                        setFilter({ ...filter, from: e.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    至{" "}
+                    <input
+                      type="date"
+                      aria-label="结束日期"
+                      value={filter.to}
+                      onChange={(e) =>
+                        setFilter({ ...filter, to: e.target.value })
+                      }
+                    />
+                  </label>
+                  <button className="primary" disabled={busy}>
+                    查询
+                  </button>
+                </form>
+              )}
+              <div className="tools">
+                {tab === "未完成" && (
+                  <input
+                    aria-label="搜索"
+                    placeholder="搜索柜号、客户、负责人"
+                    value={q}
+                    onChange={(e) => {
+                      setQ(e.target.value);
+                      select([]);
+                    }}
+                  />
+                )}
                 <button
                   onClick={() =>
                     action(async () => {
@@ -198,6 +290,34 @@ function App() {
                   同步到 Sheet
                 </button>
               </div>
+              <div className="tools">
+                <label>
+                  拟定收货日{" "}
+                  <input
+                    type="date"
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                  />
+                </label>
+                <button
+                  className="primary"
+                  disabled={busy || !selected.length || !date}
+                  onClick={() =>
+                    action(async () => {
+                      await api("notices", "POST", {
+                        shipmentIds: selected,
+                        receiptDate: date,
+                      });
+                      select([]);
+                      setMsg("通知已排队，可在邮件页查看");
+                      await reload();
+                      if (tab === "历史查询") await searchHistory();
+                    })
+                  }
+                >
+                  生成通知（{selected.length}）
+                </button>
+              </div>
               <Grid
                 heads={[
                   "",
@@ -207,9 +327,10 @@ function App() {
                   "ETA",
                   "确认",
                   "负责人",
+                  "建单",
                 ]}
               >
-                {ships.map((s) => (
+                {rows.map((s) => (
                   <tr key={s.id}>
                     <td>
                       <input
@@ -242,49 +363,24 @@ function App() {
                       </em>
                     </td>
                     <td>{s.ownerName}</td>
+                    <td>{new Date(s.createdAt).toLocaleDateString("zh-CN")}</td>
                   </tr>
                 ))}
               </Grid>
-              {!ships.length && <p>暂无匹配记录。可从「表格导入」建单。</p>}
-              <div className="tools">
-                <button disabled={!page} onClick={() => setPage(page - 1)}>
-                  上一页
-                </button>
-                第 {page + 1} 页
-                <button
-                  disabled={ships.length < 20}
-                  onClick={() => setPage(page + 1)}
-                >
-                  下一页
-                </button>
-              </div>
-              <div className="tools">
-                <label>
-                  拟定收货日{" "}
-                  <input
-                    type="date"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                  />
-                </label>
-                <button
-                  className="primary"
-                  disabled={busy || !selected.length || !date}
-                  onClick={() =>
-                    action(async () => {
-                      await api("notices", "POST", {
-                        shipmentIds: selected,
-                        receiptDate: date,
-                      });
-                      select([]);
-                      setMsg("通知已排队，可在邮件页查看");
-                      await reload();
-                    })
-                  }
-                >
-                  生成通知（{selected.length}）
-                </button>
-              </div>
+              {!rows.length && <p>暂无匹配记录。可从「表格导入」建单。</p>}
+              {tab === "未完成" && ships.length === 1000 && (
+                <p>未完成货柜超过 1000 个，只显示最新的 1000 个。</p>
+              )}
+              {tab === "历史查询" && history.next && (
+                <div className="tools">
+                  <button
+                    disabled={busy}
+                    onClick={() => action(() => searchHistory(history.next))}
+                  >
+                    加载更多
+                  </button>
+                </div>
+              )}
             </>
           )}
           {view === "表格导入" && (
@@ -579,8 +675,11 @@ function Detail({ d, close, act, after }) {
     [owner, setOwner] = useState(s.ownerName),
     [note, setNote] = useState("");
   const base = "shipments/" + encodeURIComponent(s.id);
+  const panel = useRef(null);
+  // The panel sits below a list that can be hundreds of rows long.
+  useEffect(() => panel.current.scrollIntoView({ block: "start" }), [s.id]);
   return (
-    <div className="panel">
+    <div className="panel" ref={panel}>
       <div className="title">
         <h2>{s.container} · 详情</h2>
         <button onClick={close}>关闭</button>

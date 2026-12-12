@@ -73,7 +73,7 @@ mvn test -Dtest=ReplyEvalTest -Deval=true -Deval.ai=false   # 离线规则对照
 | 超时扫描 `findDueWithoutFollowup` | 63.11 ms | **10.23 ms** | 约 6.2 倍，从 PENDING 切片开始扫 |
 | 主管积压统计 `backlogByOwner` | 58.38 ms | **38.69 ms** | 约 1.5 倍，仍需哈希连接 100 万行 shipment |
 
-说明：积压统计按 OP 分组需要 shipment.owner_name，规划器仍选择全表哈希连接，索引帮助有限；进一步优化需要把 owner 冗余到确认表或缓存统计结果，本轮未做。
+说明：积压统计按 OP 分组需要 shipment.owner_name，规划器仍选择全表哈希连接，索引帮助有限；这是 2 万条待确认时的结果；按实际业务量（约 200 条待确认）重测 P50 为 0.69 ms（见第 5 节），因此没有加缓存。
 
 复现：
 
@@ -109,3 +109,40 @@ perf/run.sh after
 - 波动：最终代码前的一次中间运行（只差“别的柜的日期不显示”这条规则）误写为 0/39，说明同一套代码在不同运行间会差 1 次左右；样本小，数字仅作参考。
 - 4 个“只说收到 / 语气含糊 / 反问”的回信被判为 PENDING：不写库也不进核对表，靠超时提醒兜底。
 - 逐柜结果：`perf/reply-eval-ai-v2.tsv`。
+
+## 5. 历史查询与详情页（V8 索引、游标分页）
+
+当前工作只有 100–200 个货柜，会一直增长的是历史记录。所以页面分成「未完成」（一次列出）和「历史查询」（按柜号、客户、建单日期查，往后加载）。
+
+- 数据：`perf/history/seed.sql`，100 万个货柜，其中 200 个待客户确认、50 个刚导入；25 万封通知各一封回信，20 万条交接，2,000 个客户。100 万是压测规模，不是实际业务量。
+- 方法：PostgreSQL 16（本机 docker），pgbench 单连接，预热 10 次；快查询跑 300 次，慢查询跑 50 次。除翻页和搜索用的旧 SQL 外，与代码中一致；旧翻页 SQL 的排序统一成 `id desc`，便于和新写法比较。执行计划在 `perf/history/results/`。
+- 改动：`V8__history_indexes.sql`（6 个索引）；列表从 `OFFSET` 改为从上一页最后一行 `(created_at, id)` 往后取；柜号从 `%词%` 模糊匹配改为完整匹配。
+
+| 场景 | 改前 P50 / P95 | 改后 P50 / P95 |
+| --- | --- | --- |
+| 详情：客户回信 | 11.93 / 13.38 ms | **0.15 / 0.20 ms** |
+| 详情：交接记录 | 5.45 / 6.49 ms | **0.08 / 0.10 ms** |
+| 列表第一页 | 242.82 / 254.66 ms | **0.20 / 0.24 ms** |
+| 翻到第 90 万行之后 | 444.40 / 471.91 ms | **0.24 / 0.31 ms** |
+| 按柜号查 | 112.29 / 115.51 ms | **0.20 / 0.25 ms** |
+| 未完成列表（250 行） | 原来没有 | 0.98 / 1.10 ms |
+| 按客户查 | 原来没有 | 2.83 / 3.15 ms |
+| 按客户 + 一个月查 | 原来没有 | 0.81 / 0.94 ms |
+
+说明：
+- 只加索引、仍用 `OFFSET 900000` 时 P50 为 639.96 ms，比不加索引还慢：数据库要沿索引逐行走过前面 90 万行。深分页必须改写法。
+- 游标分页不能直接跳到第 N 页，只能往后加载。
+- 按客户查用的是已有的 `shipment(customer, owner_name)`，3 ms 够用，没有再加 `(customer, created_at)`。
+- 6 个新索引共约 84 MB，每次写货柜多维护 4 个索引；导入每批最多 300 行，可以接受。
+- 「未完成」没有在货柜表加状态列：确认时先锁确认记录，改 ETA 时先锁货柜，确认时再回写货柜会让两者加锁顺序相反，可能死锁。现在从已有数据查出：待确认、从未安排过、或等待重新安排。
+
+复现：
+
+```sh
+docker compose exec -T postgres createdb -U harbordesk harbordesk_history
+mvn test -Dtest=MapperTest -Dmapper.db=jdbc:postgresql://127.0.0.1:15436/harbordesk_history -Dmapper.user=harbordesk -Dmapper.password=harbordesk-local   # 建表
+docker compose exec -T postgres psql -U harbordesk harbordesk_history < perf/history/seed.sql
+perf/history/run.sh after 300 replies handoffs unfinished history_first history_deep history_container history_customer history_customer_month
+```
+
+测改前数据时，先删掉 V8 的 6 个索引，再跑 `run.sh before 300 replies handoffs backlog` 和 `run.sh before 50 offset_first offset_deep contains_search`。

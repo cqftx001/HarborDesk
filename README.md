@@ -20,7 +20,7 @@ flowchart LR
 | 包 | 内容 |
 | --- | --- |
 | `auth` | 注册、登录、JWT、Redis 在线会话、refresh token 轮换、登录限流、Manager/OP 角色 |
-| `shipment` | 货柜台账、改 ETA、交接 |
+| `shipment` | 未完成货柜、历史查询（游标分页）、改 ETA、交接 |
 | `notice` | 通知与逐柜确认、发信状态机、RabbitMQ 延迟提醒 |
 | `reply` | 回信识别（离线规则 / Spring AI）与幂等登记 |
 | `task` | 待办、主管积压统计 |

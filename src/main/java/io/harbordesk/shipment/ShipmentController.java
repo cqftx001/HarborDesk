@@ -31,12 +31,19 @@ public class ShipmentController {
   }
 
   @GetMapping
-  public List<ShipmentSummary> search(
-    @RequestParam(defaultValue = "") String q,
-    @RequestParam(defaultValue = "0") int page,
-    @RequestParam(defaultValue = "20") int size
+  public List<ShipmentSummary> unfinished() {
+    return shipmentService.unfinished();
+  }
+
+  @GetMapping("/history")
+  public HistoryPage history(
+    @RequestParam(required = false) String container,
+    @RequestParam(required = false) String customer,
+    @RequestParam(required = false) LocalDate from,
+    @RequestParam(required = false) LocalDate to,
+    @RequestParam(required = false) String cursor
   ) {
-    return shipmentService.search(q, page, size);
+    return shipmentService.history(container, customer, from, to, cursor);
   }
 
   @GetMapping("/{id}")

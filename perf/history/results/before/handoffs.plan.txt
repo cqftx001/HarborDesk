@@ -1,0 +1,21 @@
+                                                        QUERY PLAN                                                        
+--------------------------------------------------------------------------------------------------------------------------
+ Gather Merge  (cost=4339.61..4339.73 rows=1 width=43) (actual time=7.523..8.608 rows=1 loops=1)
+   Workers Planned: 1
+   Workers Launched: 1
+   Buffers: shared hit=716 read=1190
+   ->  Sort  (cost=3339.60..3339.60 rows=1 width=43) (actual time=6.658..6.658 rows=0 loops=2)
+         Sort Key: created_at DESC
+         Sort Method: quicksort  Memory: 25kB
+         Buffers: shared hit=716 read=1190
+         Worker 0:  Sort Method: quicksort  Memory: 25kB
+         ->  Parallel Seq Scan on handoff  (cost=0.00..3339.59 rows=1 width=43) (actual time=3.687..6.613 rows=0 loops=2)
+               Filter: ((shipment_id)::text = 'S100000'::text)
+               Rows Removed by Filter: 100000
+               Buffers: shared hit=679 read=1190
+ Planning:
+   Buffers: shared hit=110 read=1
+ Planning Time: 0.361 ms
+ Execution Time: 8.634 ms
+(17 rows)
+

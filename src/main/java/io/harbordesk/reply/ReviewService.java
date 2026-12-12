@@ -6,6 +6,7 @@ import io.harbordesk.common.web.ApiErrors;
 import io.harbordesk.notice.ConfirmationMapper;
 import io.harbordesk.notice.ConfirmationState;
 import io.harbordesk.notice.NoticeService;
+import io.harbordesk.shipment.ShipmentMapper;
 import io.harbordesk.task.TaskKind;
 import io.harbordesk.task.TaskMapper;
 import java.util.List;
@@ -23,17 +24,20 @@ public class ReviewService {
   private final ConfirmationMapper confirmations;
   private final NoticeService notices;
   private final TaskMapper tasks;
+  private final ShipmentMapper shipments;
 
   public ReviewService(
     SuggestionMapper suggestions,
     ConfirmationMapper confirmations,
     NoticeService notices,
-    TaskMapper tasks
+    TaskMapper tasks,
+    ShipmentMapper shipments
   ) {
     this.suggestions = suggestions;
     this.confirmations = confirmations;
     this.notices = notices;
     this.tasks = tasks;
+    this.shipments = shipments;
   }
 
   public List<SuggestionMapper.ReviewRow> open(String owner) {
@@ -48,6 +52,8 @@ public class ReviewService {
   @Transactional
   public String accept(String suggestionId) {
     var row = suggestions.findOpenForUpdate(suggestionId).orElseThrow(ApiErrors::notFound);
+    // A new notice changes the shipment, so lock it before the confirmation, as ETA changes do.
+    if (row.proposedDate() != null) shipments.findByIdForUpdate(row.shipmentId());
     var current = confirmations
       .findByIdForUpdate(row.confirmationId())
       .orElseThrow(ApiErrors::notFound);

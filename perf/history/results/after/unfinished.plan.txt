@@ -1,0 +1,40 @@
+                                                                                    QUERY PLAN                                                                                    
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=5237.40..5238.65 rows=501 width=620) (actual time=1.031..1.055 rows=250 loops=1)
+   Buffers: shared hit=1958 read=12
+   ->  Sort  (cost=5237.40..5238.65 rows=501 width=620) (actual time=1.027..1.038 rows=250 loops=1)
+         Sort Key: s.created_at DESC, s.id DESC
+         Sort Method: quicksort  Memory: 83kB
+         Buffers: shared hit=1958 read=12
+         ->  Nested Loop Left Join  (cost=845.21..5214.94 rows=501 width=620) (actual time=0.201..0.925 rows=250 loops=1)
+               Buffers: shared hit=1952 read=12
+               ->  Nested Loop  (cost=844.79..4951.07 rows=501 width=604) (actual time=0.195..0.566 rows=250 loops=1)
+                     Buffers: shared hit=1002 read=12
+                     ->  HashAggregate  (cost=844.36..849.37 rows=501 width=218) (actual time=0.185..0.209 rows=250 loops=1)
+                           Group Key: confirmation.shipment_id
+                           Batches: 1  Memory Usage: 57kB
+                           Buffers: shared hit=2 read=12
+                           ->  Append  (cost=0.42..843.11 rows=501 width=218) (actual time=0.047..0.155 rows=250 loops=1)
+                                 Buffers: shared hit=2 read=12
+                                 ->  Index Scan using confirmation_state_notice on confirmation  (cost=0.42..823.16 rows=467 width=7) (actual time=0.046..0.079 rows=200 loops=1)
+                                       Index Cond: ((state)::text = 'PENDING'::text)
+                                       Buffers: shared read=6
+                                 ->  Index Scan using shipment_receipt_date on shipment  (cost=0.42..9.00 rows=33 width=7) (actual time=0.027..0.036 rows=50 loops=1)
+                                       Index Cond: (receipt_date IS NULL)
+                                       Buffers: shared hit=2 read=3
+                                 ->  Index Scan using shipment_change_note on shipment shipment_1  (cost=0.42..8.44 rows=1 width=7) (actual time=0.026..0.026 rows=0 loops=1)
+                                       Index Cond: (change_note IS NOT NULL)
+                                       Buffers: shared read=3
+                     ->  Index Scan using shipment_pkey on shipment s  (cost=0.42..8.19 rows=1 width=604) (actual time=0.001..0.001 rows=1 loops=250)
+                           Index Cond: ((id)::text = (confirmation.shipment_id)::text)
+                           Buffers: shared hit=1000
+               ->  Index Scan using confirmation_shipment_id_revision_key on confirmation c  (cost=0.42..0.52 rows=1 width=23) (actual time=0.001..0.001 rows=1 loops=250)
+                     Index Cond: ((shipment_id)::text = (s.id)::text)
+                     Filter: ((state)::text <> 'SUPERSEDED'::text)
+                     Buffers: shared hit=950
+ Planning:
+   Buffers: shared hit=454 read=4
+ Planning Time: 1.431 ms
+ Execution Time: 1.169 ms
+(36 rows)
+

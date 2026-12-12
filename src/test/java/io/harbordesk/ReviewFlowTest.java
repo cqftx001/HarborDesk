@@ -14,19 +14,27 @@ import io.harbordesk.reply.ReplyService;
 import io.harbordesk.reply.ReviewService;
 import io.harbordesk.shipment.LookupState;
 import io.harbordesk.shipment.NewShipment;
+import io.harbordesk.shipment.ShipmentMapper;
 import io.harbordesk.shipment.ShipmentService;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** The operator review table, with the model replaced by fixed answers. */
 @SpringBootTest(
   properties = {
-    "spring.datasource.url=jdbc:h2:mem:review-test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+    "spring.datasource.url=${review.db:jdbc:h2:mem:review-test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1}",
+    "spring.datasource.username=${review.user:sa}",
+    "spring.datasource.password=${review.password:}",
     "desk.lookup-ms=3600000",
     "desk.scan-ms=3600000",
     "desk.smtp=false",
@@ -41,6 +49,8 @@ class ReviewFlowTest {
   @Autowired ReplyService replies;
   @Autowired ReviewService reviews;
   @Autowired JdbcTemplate db;
+  @Autowired ShipmentMapper shipmentMapper;
+  @Autowired TransactionTemplate tx;
   @MockBean ReplyClassifier classifier;
 
   final LocalDate eta = LocalDate.of(2027, 1, 5);
@@ -151,5 +161,33 @@ class ReviewFlowTest {
     var forB = result.stream().filter(d -> d.confirmationId().equals(item(n, b))).findFirst().orElseThrow();
     assertNull(forA.proposedDate());
     assertEquals(LocalDate.of(2027, 1, 10), forB.proposedDate());
+  }
+
+  /**
+   * Accepting a new date and moving the ETA both touch the shipment and its confirmation. They must
+   * lock them in the same order (shipment first), or each can wait for the other.
+   */
+  @Test
+  void acceptingANewDateDoesNotDeadlockWithAnEtaChange() throws Exception {
+    var a = newShipment();
+    String n = sent(List.of(a));
+    String text = container(a) + " 7号不行，改到1月9日可以吗？";
+    when(classifier.classify(any(), any(), any())).thenReturn(List.of(
+      new ReplyDecision(item(n, a), "RESCHEDULE", text, LocalDate.of(2027, 1, 9), "仓库满")));
+    replies.apply(n, new IncomingReply(Ids.newId(), email, text));
+    String suggestion = openSuggestion(item(n, a));
+
+    try (var pool = Executors.newSingleThreadExecutor()) {
+      var accepting = tx.execute(status -> {
+        shipmentMapper.findByIdForUpdate(a);
+        var waiting = pool.submit(() -> reviews.accept(suggestion));
+        assertThrows(TimeoutException.class, () -> waiting.get(700, TimeUnit.MILLISECONDS));
+        notices.supersedeShipment(a); // what an ETA change does next: lock the confirmation
+        return waiting;
+      });
+      var refused = assertThrows(ExecutionException.class, accepting::get);
+      assertTrue(refused.getCause().getMessage().contains("该柜安排已变化"), refused.toString());
+    }
+    assertEquals("SUPERSEDED", state(item(n, a)));
   }
 }

@@ -1,0 +1,15 @@
+                                                           QUERY PLAN                                                            
+---------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=8.45..8.45 rows=1 width=43) (actual time=0.047..0.048 rows=1 loops=1)
+   Sort Key: created_at DESC
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=4 read=3
+   ->  Index Scan using handoff_shipment on handoff  (cost=0.42..8.44 rows=1 width=43) (actual time=0.030..0.031 rows=1 loops=1)
+         Index Cond: ((shipment_id)::text = 'S100000'::text)
+         Buffers: shared hit=1 read=3
+ Planning:
+   Buffers: shared hit=125 read=2
+ Planning Time: 0.471 ms
+ Execution Time: 0.067 ms
+(11 rows)
+

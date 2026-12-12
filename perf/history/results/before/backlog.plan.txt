@@ -1,0 +1,29 @@
+                                                                               QUERY PLAN                                                                                
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ GroupAggregate  (cost=5390.46..5395.46 rows=50 width=20) (actual time=0.609..0.637 rows=50 loops=1)
+   Group Key: s.owner_name
+   Buffers: shared hit=1599 read=10
+   ->  Sort  (cost=5390.46..5391.21 rows=300 width=12) (actual time=0.604..0.611 rows=200 loops=1)
+         Sort Key: s.owner_name
+         Sort Method: quicksort  Memory: 32kB
+         Buffers: shared hit=1599 read=10
+         ->  Nested Loop  (cost=1.27..5378.11 rows=300 width=12) (actual time=0.069..0.534 rows=200 loops=1)
+               Buffers: shared hit=1596 read=10
+               ->  Nested Loop  (cost=0.85..3026.11 rows=300 width=11) (actual time=0.041..0.281 rows=200 loops=1)
+                     Buffers: shared hit=800 read=6
+                     ->  Index Scan using confirmation_state_notice on confirmation c  (cost=0.42..537.36 rows=300 width=14) (actual time=0.033..0.054 rows=200 loops=1)
+                           Index Cond: ((state)::text = 'PENDING'::text)
+                           Buffers: shared read=6
+                     ->  Index Scan using shipment_pkey on shipment s  (cost=0.42..8.30 rows=1 width=11) (actual time=0.001..0.001 rows=1 loops=200)
+                           Index Cond: ((id)::text = (c.shipment_id)::text)
+                           Buffers: shared hit=800
+               ->  Index Scan using notice_pkey on notice n  (cost=0.42..7.84 rows=1 width=15) (actual time=0.001..0.001 rows=1 loops=200)
+                     Index Cond: ((id)::text = (c.notice_id)::text)
+                     Filter: ((delivery)::text = 'SENT'::text)
+                     Buffers: shared hit=796 read=4
+ Planning:
+   Buffers: shared hit=350 read=15
+ Planning Time: 1.066 ms
+ Execution Time: 0.692 ms
+(25 rows)
+
