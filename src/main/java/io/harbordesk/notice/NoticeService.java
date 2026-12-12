@@ -7,8 +7,8 @@ import io.harbordesk.common.util.Ids;
 import io.harbordesk.common.web.ApiErrors;
 import io.harbordesk.shipment.LookupState;
 import io.harbordesk.shipment.Shipment;
-import io.harbordesk.shipment.ShipmentRepository;
-import io.harbordesk.task.TaskRepository;
+import io.harbordesk.shipment.ShipmentMapper;
+import io.harbordesk.task.TaskMapper;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.context.ApplicationEventPublisher;
@@ -18,17 +18,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class NoticeService {
 
-  private final NoticeRepository notices;
-  private final ConfirmationRepository confirmations;
-  private final ShipmentRepository shipments;
-  private final TaskRepository tasks;
+  private final NoticeMapper notices;
+  private final ConfirmationMapper confirmations;
+  private final ShipmentMapper shipments;
+  private final TaskMapper tasks;
   private final ApplicationEventPublisher events;
 
   public NoticeService(
-    NoticeRepository notices,
-    ConfirmationRepository confirmations,
-    ShipmentRepository shipments,
-    TaskRepository tasks,
+    NoticeMapper notices,
+    ConfirmationMapper confirmations,
+    ShipmentMapper shipments,
+    TaskMapper tasks,
     ApplicationEventPublisher events
   ) {
     this.notices = notices;

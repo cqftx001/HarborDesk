@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.harbordesk.shipment.ShipmentMapper">
+
+  <!-- A shipment and the state of its current (not superseded) confirmation. -->
+  <sql id="summary">
+    select s.*,c.state as confirmation_state,c.id as confirmation_id from shipment s
+    left join confirmation c on c.shipment_id=s.id and c.state!='SUPERSEDED'
+  </sql>
+
+  <select id="findSummaries" resultType="io.harbordesk.shipment.ShipmentSummary">
+    <include refid="summary"/>
+    <where>
+      <if test="like != null">
+        lower(s.container) like #{like} or lower(s.customer) like #{like}
+        or lower(s.owner_name) like #{like}
+      </if>
+    </where>
+    order by s.created_at desc,s.id limit #{limit} offset #{offset}
+  </select>
+
+  <select id="findAllSummaries" resultType="io.harbordesk.shipment.ShipmentSummary">
+    <include refid="summary"/>
+    order by s.id
+  </select>
+
+</mapper>

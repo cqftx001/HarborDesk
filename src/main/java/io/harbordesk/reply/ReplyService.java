@@ -7,15 +7,15 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.harbordesk.common.web.ApiErrors;
 import io.harbordesk.notice.Confirmation;
-import io.harbordesk.notice.ConfirmationRepository;
+import io.harbordesk.notice.ConfirmationMapper;
 import io.harbordesk.notice.ConfirmationState;
 import io.harbordesk.notice.DeliveryStatus;
 import io.harbordesk.notice.Notice;
 import io.harbordesk.notice.NoticeItem;
-import io.harbordesk.notice.NoticeRepository;
+import io.harbordesk.notice.NoticeMapper;
 import io.harbordesk.notice.NoticeService;
 import io.harbordesk.task.TaskKind;
-import io.harbordesk.task.TaskRepository;
+import io.harbordesk.task.TaskMapper;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -48,24 +48,24 @@ public class ReplyService {
     Pattern.MULTILINE
   );
 
-  private final NoticeRepository notices;
-  private final ConfirmationRepository confirmations;
-  private final ReplyRepository replies;
-  private final TaskRepository tasks;
+  private final NoticeMapper notices;
+  private final ConfirmationMapper confirmations;
+  private final ReplyMapper replies;
+  private final TaskMapper tasks;
   private final NoticeService noticeService;
   private final ReplyClassifier classifier;
-  private final SuggestionRepository suggestionsForReview;
+  private final SuggestionMapper suggestionsForReview;
   private final TransactionTemplate tx;
   private final ObjectMapper json;
 
   public ReplyService(
-    NoticeRepository notices,
-    ConfirmationRepository confirmations,
-    ReplyRepository replies,
-    TaskRepository tasks,
+    NoticeMapper notices,
+    ConfirmationMapper confirmations,
+    ReplyMapper replies,
+    TaskMapper tasks,
     NoticeService noticeService,
     ReplyClassifier classifier,
-    SuggestionRepository suggestionsForReview,
+    SuggestionMapper suggestionsForReview,
     TransactionTemplate tx,
     ObjectMapper json
   ) {

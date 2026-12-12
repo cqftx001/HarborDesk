@@ -1,9 +1,9 @@
 package io.harbordesk.notice;
 
 import io.harbordesk.common.web.ApiErrors;
-import io.harbordesk.shipment.ShipmentRepository;
+import io.harbordesk.shipment.ShipmentMapper;
 import io.harbordesk.task.TaskKind;
-import io.harbordesk.task.TaskRepository;
+import io.harbordesk.task.TaskMapper;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -34,10 +34,10 @@ public class NoticeDispatcher {
 
   private static final Logger log = LoggerFactory.getLogger(NoticeDispatcher.class);
 
-  private final NoticeRepository notices;
-  private final ConfirmationRepository confirmations;
-  private final ShipmentRepository shipments;
-  private final TaskRepository tasks;
+  private final NoticeMapper notices;
+  private final ConfirmationMapper confirmations;
+  private final ShipmentMapper shipments;
+  private final TaskMapper tasks;
   private final TransactionTemplate tx;
   private final RabbitTemplate rabbit;
   private final JavaMailSender mail;
@@ -47,10 +47,10 @@ public class NoticeDispatcher {
   private final String from;
 
   public NoticeDispatcher(
-    NoticeRepository notices,
-    ConfirmationRepository confirmations,
-    ShipmentRepository shipments,
-    TaskRepository tasks,
+    NoticeMapper notices,
+    ConfirmationMapper confirmations,
+    ShipmentMapper shipments,
+    TaskMapper tasks,
     TransactionTemplate tx,
     RabbitTemplate rabbit,
     JavaMailSender mail,

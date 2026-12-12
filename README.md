@@ -27,7 +27,7 @@ flowchart LR
 | `importing` | 批次导入、Google Sheet 读写、ETA 查询适配 |
 | `desk` | 当前用户信息、演示账号初始化 |
 
-每个模块按 Controller → Service → Repository 分层，Repository 用 Spring JDBC，表结构由 Flyway 管理。
+业务模块按 Controller → Service → Mapper 分层，数据访问用 MyBatis（简单语句用注解，动态 SQL 和公共片段放 `resources/mapper/*.xml`）；登录模块 `auth` 用 Spring Data JPA。表结构由 Flyway 管理。
 
 ## 技术要点
 

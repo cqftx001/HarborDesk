@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.harbordesk.reply.SuggestionMapper">
+
+  <sql id="reviewRow">
+    select g.*,c.shipment_id,c.receipt_date,s.container,s.customer from reply_suggestion g
+    join confirmation c on c.id=g.confirmation_id join shipment s on s.id=c.shipment_id
+  </sql>
+
+  <select id="findOpen" resultType="io.harbordesk.reply.SuggestionMapper$ReviewRow">
+    <include refid="reviewRow"/>
+    where g.status='OPEN' and c.state='PENDING' and s.owner_name=#{owner}
+    order by g.created_at,s.container
+  </select>
+
+  <select id="findByReply" resultType="io.harbordesk.reply.SuggestionMapper$ReviewRow">
+    <include refid="reviewRow"/>
+    where g.confirmation_id=#{confirmationId} and g.message_id=#{messageId}
+  </select>
+
+  <select id="findById" resultType="io.harbordesk.reply.SuggestionMapper$ReviewRow">
+    <include refid="reviewRow"/>
+    where g.id=#{id}
+  </select>
+
+</mapper>

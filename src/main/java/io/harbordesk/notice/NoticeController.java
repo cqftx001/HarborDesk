@@ -21,12 +21,12 @@ public class NoticeController {
   public record ConfirmRequest(String note) {}
 
   private final NoticeService noticeService;
-  private final NoticeRepository notices;
+  private final NoticeMapper notices;
   private final NoticeDispatcher dispatcher;
 
   public NoticeController(
     NoticeService noticeService,
-    NoticeRepository notices,
+    NoticeMapper notices,
     NoticeDispatcher dispatcher
   ) {
     this.noticeService = noticeService;

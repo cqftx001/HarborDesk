@@ -12,10 +12,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api")
 public class TaskController {
 
-  private final TaskRepository tasks;
+  private final TaskMapper tasks;
   private final AccountDirectory accounts;
 
-  public TaskController(TaskRepository tasks, AccountDirectory accounts) {
+  public TaskController(TaskMapper tasks, AccountDirectory accounts) {
     this.tasks = tasks;
     this.accounts = accounts;
   }

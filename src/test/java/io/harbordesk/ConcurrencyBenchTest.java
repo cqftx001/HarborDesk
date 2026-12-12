@@ -7,7 +7,7 @@ import io.harbordesk.shipment.LookupState;
 import io.harbordesk.shipment.NewShipment;
 import io.harbordesk.shipment.ShipmentService;
 import io.harbordesk.task.TaskKind;
-import io.harbordesk.task.TaskRepository;
+import io.harbordesk.task.TaskMapper;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,7 +54,7 @@ class ConcurrencyBenchTest {
   @Autowired ShipmentService shipments;
   @Autowired NoticeService notices;
   @Autowired NoticeDispatcher dispatcher;
-  @Autowired TaskRepository tasks;
+  @Autowired TaskMapper tasks;
   @Autowired TransactionTemplate tx;
   @Autowired JdbcTemplate db;
 

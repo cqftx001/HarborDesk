@@ -8,9 +8,10 @@ import io.harbordesk.auth.service.AccountDirectory;
 import io.harbordesk.shipment.LookupState;
 import io.harbordesk.shipment.NewShipment;
 import io.harbordesk.shipment.Shipment;
-import io.harbordesk.shipment.ShipmentRepository;
+import io.harbordesk.shipment.ShipmentMapper;
 import io.harbordesk.shipment.ShipmentService;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -32,8 +33,8 @@ public class ImportBatchService {
   private static final Logger log = LoggerFactory.getLogger(ImportBatchService.class);
   private static final Duration TRACKING_CACHE_TTL = Duration.ofMinutes(3);
 
-  private final ImportBatchRepository batches;
-  private final ShipmentRepository shipments;
+  private final ImportBatchMapper batches;
+  private final ShipmentMapper shipments;
   private final ShipmentService shipmentService;
   private final AccountDirectory accounts;
   private final CargoSheetClient sheet;
@@ -43,8 +44,8 @@ public class ImportBatchService {
   private final ObjectMapper json;
 
   public ImportBatchService(
-    ImportBatchRepository batches,
-    ShipmentRepository shipments,
+    ImportBatchMapper batches,
+    ShipmentMapper shipments,
     ShipmentService shipmentService,
     AccountDirectory accounts,
     CargoSheetClient sheet,
@@ -86,14 +87,16 @@ public class ImportBatchService {
       }
       return batchId;
     }
-    batches.insertBatch(batchId, operator);
     var seen = new HashSet<String>();
+    var lines = new ArrayList<ImportBatchMapper.SavedLine>();
     for (SheetRow row : rows) {
       if (
         row == null || !hasText(row.id(), 100) || !seen.add(row.id())
       ) throw badRequest("运输编号缺失或重复");
-      batches.insertPendingLine(batchId, row.id(), json.writeValueAsString(row));
+      lines.add(new ImportBatchMapper.SavedLine(row.id(), json.writeValueAsString(row)));
     }
+    batches.insertBatch(batchId, operator);
+    batches.insertPendingLines(batchId, lines);
     return batchId;
   }
 

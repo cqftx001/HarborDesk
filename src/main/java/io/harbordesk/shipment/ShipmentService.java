@@ -5,10 +5,10 @@ import static io.harbordesk.common.web.ApiErrors.hasText;
 
 import io.harbordesk.auth.service.AccountDirectory;
 import io.harbordesk.common.web.ApiErrors;
-import io.harbordesk.notice.ConfirmationRepository;
+import io.harbordesk.notice.ConfirmationMapper;
 import io.harbordesk.notice.NoticeService;
-import io.harbordesk.reply.ReplyRepository;
-import io.harbordesk.task.TaskRepository;
+import io.harbordesk.reply.ReplyMapper;
+import io.harbordesk.task.TaskMapper;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -19,18 +19,18 @@ public class ShipmentService {
 
   private static final String EMAIL = "[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]+";
 
-  private final ShipmentRepository shipments;
-  private final ConfirmationRepository confirmations;
-  private final ReplyRepository replies;
-  private final TaskRepository tasks;
+  private final ShipmentMapper shipments;
+  private final ConfirmationMapper confirmations;
+  private final ReplyMapper replies;
+  private final TaskMapper tasks;
   private final NoticeService noticeService;
   private final AccountDirectory accounts;
 
   public ShipmentService(
-    ShipmentRepository shipments,
-    ConfirmationRepository confirmations,
-    ReplyRepository replies,
-    TaskRepository tasks,
+    ShipmentMapper shipments,
+    ConfirmationMapper confirmations,
+    ReplyMapper replies,
+    TaskMapper tasks,
     NoticeService noticeService,
     AccountDirectory accounts
   ) {

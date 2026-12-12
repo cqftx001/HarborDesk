@@ -24,7 +24,7 @@ public class ReviewController {
   }
 
   @GetMapping
-  public List<SuggestionRepository.ReviewRow> mine(
+  public List<SuggestionMapper.ReviewRow> mine(
     @AuthenticationPrincipal AuthenticatedAccount user
   ) {
     return reviews.open(accounts.usernameOf(user.accountId()));

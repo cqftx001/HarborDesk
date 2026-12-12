@@ -1,0 +1,94 @@
+package io.harbordesk.shipment;
+
+import io.harbordesk.common.util.Ids;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+/** Shipment SQL. The ledger reads (search, export) are dynamic and live in ShipmentMapper.xml. */
+@Mapper
+public interface ShipmentMapper {
+
+  @Select("select * from shipment where id=#{id}")
+  Optional<Shipment> findById(String id);
+
+  /** Locks the row until the surrounding transaction ends. */
+  @Select("select * from shipment where id=#{id} for update")
+  Optional<Shipment> findByIdForUpdate(String id);
+
+  @Insert(
+    """
+    insert into shipment(id,container,customer,recipient,terminal,eta,lookup_state,owner_name,created_by)
+    values(#{s.id},#{s.container},#{s.customer},#{s.recipient},#{s.terminal},#{s.eta},#{s.lookupState},
+    #{operator},#{operator})
+    """
+  )
+  int insert(NewShipment s, String operator);
+
+  /** Records a newly sent plan: new revision, new receipt date, change note cleared. */
+  @Update(
+    """
+    update shipment set revision=#{revision},receipt_date=#{receiptDate},change_note=null
+    where id=#{id}
+    """
+  )
+  void savePlan(String id, int revision, LocalDate receiptDate);
+
+  @Update(
+    """
+    update shipment set eta=#{eta},lookup_state='FOUND',revision=revision+1,change_note=#{changeNote}
+    where id=#{id}
+    """
+  )
+  void updateEta(String id, LocalDate eta, String changeNote);
+
+  @Update(
+    """
+    update shipment set lookup_state=#{state},revision=revision+1
+    where id=#{id} and revision=#{expectedRevision}
+    """
+  )
+  void updateLookupState(String id, LookupState state, int expectedRevision);
+
+  @Update("update shipment set owner_name=#{owner} where id=#{id}")
+  void updateOwner(String id, String owner);
+
+  /** A queued notice was cancelled; ask for a new one for its still-pending shipments. */
+  @Update(
+    """
+    update shipment set change_note='请重新生成通知' where id in
+    (select shipment_id from confirmation where notice_id=#{noticeId} and state='PENDING')
+    """
+  )
+  void requestNewNotice(String noticeId);
+
+  /** Matches container, customer or owner, ignoring case; an empty query lists everything. */
+  default List<ShipmentSummary> search(String query, int page, int size) {
+    String like = query.isEmpty() ? null : "%" + query.toLowerCase(Locale.ROOT) + "%";
+    return findSummaries(like, size, page * size);
+  }
+
+  List<ShipmentSummary> findSummaries(String like, int limit, int offset);
+
+  List<ShipmentSummary> findAllSummaries();
+
+  default void insertHandoff(String shipmentId, String author, String owner, String note) {
+    insertHandoffWithId(Ids.newId(), shipmentId, author, owner, note);
+  }
+
+  @Insert(
+    """
+    insert into handoff(id,shipment_id,author,owner_name,note)
+    values(#{id},#{shipmentId},#{author},#{owner},#{note})
+    """
+  )
+  void insertHandoffWithId(String id, String shipmentId, String author, String owner, String note);
+
+  @Select("select * from handoff where shipment_id=#{shipmentId} order by created_at desc")
+  List<Handoff> findHandoffs(String shipmentId);
+}

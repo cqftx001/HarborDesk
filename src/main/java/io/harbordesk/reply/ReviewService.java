@@ -3,13 +3,12 @@ package io.harbordesk.reply;
 import static io.harbordesk.common.web.ApiErrors.badRequest;
 
 import io.harbordesk.common.web.ApiErrors;
-import io.harbordesk.notice.ConfirmationRepository;
+import io.harbordesk.notice.ConfirmationMapper;
 import io.harbordesk.notice.ConfirmationState;
 import io.harbordesk.notice.NoticeService;
 import io.harbordesk.task.TaskKind;
-import io.harbordesk.task.TaskRepository;
+import io.harbordesk.task.TaskMapper;
 import java.util.List;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,27 +19,24 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ReviewService {
 
-  private final SuggestionRepository suggestions;
-  private final ConfirmationRepository confirmations;
+  private final SuggestionMapper suggestions;
+  private final ConfirmationMapper confirmations;
   private final NoticeService notices;
-  private final TaskRepository tasks;
-  private final JdbcTemplate db;
+  private final TaskMapper tasks;
 
   public ReviewService(
-    SuggestionRepository suggestions,
-    ConfirmationRepository confirmations,
+    SuggestionMapper suggestions,
+    ConfirmationMapper confirmations,
     NoticeService notices,
-    TaskRepository tasks,
-    JdbcTemplate db
+    TaskMapper tasks
   ) {
     this.suggestions = suggestions;
     this.confirmations = confirmations;
     this.notices = notices;
     this.tasks = tasks;
-    this.db = db;
   }
 
-  public List<SuggestionRepository.ReviewRow> open(String owner) {
+  public List<SuggestionMapper.ReviewRow> open(String owner) {
     return suggestions.findOpen(owner);
   }
 
@@ -78,11 +74,6 @@ public class ReviewService {
   public void dismiss(String suggestionId) {
     var row = suggestions.findOpenForUpdate(suggestionId).orElseThrow(ApiErrors::notFound);
     suggestions.close(row.id(), "DISMISSED");
-    Integer others = db.queryForObject(
-      "select count(*) from reply_suggestion where confirmation_id=? and status='OPEN'",
-      Integer.class,
-      row.confirmationId()
-    );
-    if (others == null || others == 0) tasks.closeKind(row.confirmationId(), TaskKind.REVIEW);
+    if (suggestions.countOpen(row.confirmationId()) == 0) tasks.closeKind(row.confirmationId(), TaskKind.REVIEW);
   }
 }
