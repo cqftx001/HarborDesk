@@ -9,9 +9,8 @@ import io.harbordesk.notice.ConfirmationMapper;
 import io.harbordesk.notice.NoticeService;
 import io.harbordesk.reply.ReplyMapper;
 import io.harbordesk.task.TaskMapper;
+import io.harbordesk.common.util.DeskCalendar;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.stereotype.Service;
@@ -22,8 +21,6 @@ public class ShipmentService {
 
   private static final int MAX_UNFINISHED = 1000;
   private static final int HISTORY_PAGE = 20;
-  /** Operators pick dates on the China calendar, whatever zone the server runs in. */
-  private static final ZoneId DESK_ZONE = ZoneId.of("Asia/Shanghai");
   private static final String EMAIL = "[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]+";
 
   private final ShipmentMapper shipments;
@@ -133,8 +130,8 @@ public class ShipmentService {
     List<ShipmentSummary> rows = shipments.findHistory(
       blankToNull(container == null ? null : container.toUpperCase(Locale.ROOT)),
       blankToNull(customer),
-      from == null ? null : startOfDay(from),
-      to == null ? null : startOfDay(to.plusDays(1)),
+      from == null ? null : DeskCalendar.startOf(from),
+      to == null ? null : DeskCalendar.startOf(to.plusDays(1)),
       cursor == null || cursor.isBlank() ? null : HistoryCursor.decode(cursor),
       HISTORY_PAGE + 1
     );
@@ -145,10 +142,6 @@ public class ShipmentService {
 
   private static String blankToNull(String text) {
     return text == null || text.isBlank() ? null : text.strip();
-  }
-
-  private static OffsetDateTime startOfDay(LocalDate day) {
-    return day.atStartOfDay(DESK_ZONE).toOffsetDateTime();
   }
 
   public ShipmentDetail detail(String id) {

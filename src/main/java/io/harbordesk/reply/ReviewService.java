@@ -57,10 +57,8 @@ public class ReviewService {
     var current = confirmations
       .findByIdForUpdate(row.confirmationId())
       .orElseThrow(ApiErrors::notFound);
-    if (current.state() != ConfirmationState.PENDING) {
-      suggestions.close(row.id(), "STALE");
-      throw badRequest("该柜安排已变化，请刷新");
-    }
+    // The list only shows pending containers, so a refused row disappears on the next refresh.
+    if (current.state() != ConfirmationState.PENDING) throw badRequest("该柜安排已变化，请刷新");
     String done;
     if (row.proposedDate() != null) {
       notices.createNotice(List.of(row.shipmentId()), row.proposedDate());

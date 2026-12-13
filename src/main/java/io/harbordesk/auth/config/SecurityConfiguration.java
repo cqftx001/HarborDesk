@@ -2,6 +2,7 @@ package io.harbordesk.auth.config;
 
 import io.harbordesk.auth.security.JwtAuthenticationFilter;
 import io.harbordesk.auth.security.RestAuthenticationEntryPoint;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -43,9 +44,12 @@ public class SecurityConfiguration {
                         UsernamePasswordAuthenticationFilter.class
                 )
                 .authorizeHttpRequests(authorize -> authorize
+                        // Rejected requests are rendered by a second, internal dispatch to /error that
+                        // carries no login. Blocking it would turn every refusal into a 401.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/token/refresh",
                                 "/api/auth/register").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/app.js", "/style.css", "/error",
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/app.js", "/style.css",
                                 "/ports/*.html").permitAll()
                         .requestMatchers("/api/reports/**").hasRole("MANAGER")
                         .requestMatchers("/api/**").access(employee)

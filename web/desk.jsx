@@ -19,6 +19,7 @@ const label = {
   VERIFY: "核实发送结果",
   SENDING: "发送中",
   CANCELLED: "已取消",
+  NOT_MENTIONED: "未提及，继续等待",
   ERROR: "需人工核对",
 };
 const status = (v) => label[v] || v;
@@ -81,7 +82,8 @@ function App() {
   const [notice, setNotice] = useState(""),
     [reply, setReply] = useState(""),
     [sender, setSender] = useState(""),
-    [messageId, setMessageId] = useState("");
+    [messageId, setMessageId] = useState(""),
+    [checkNotes, setCheckNotes] = useState({});
   const loadMe = async () => setMe(await api("desk"));
   const action = async (fn) => {
     setBusy(true);
@@ -495,9 +497,19 @@ function App() {
                 {notices.map((n) => (
                   <tr key={n.id}>
                     <td>{n.customer}</td>
-                    <td>{status(n.delivery)}</td>
-                    <td>{n.recipient}</td>
                     <td>
+                      {status(n.delivery)}
+                      {n.sendError && ["QUEUED", "VERIFY"].includes(n.delivery) && (
+                        <small>{n.sendError}</small>
+                      )}
+                      {n.checkedBy && (
+                        <small>
+                          {n.checkedBy} 核实：{n.checkNote}
+                        </small>
+                      )}
+                    </td>
+                    <td>{n.recipient}</td>
+                    <td className="actions">
                       <button
                         onClick={() => {
                           setNotice(n.id);
@@ -508,16 +520,27 @@ function App() {
                       >
                         查看 / 导入回信
                       </button>
+                      {n.delivery === "VERIFY" && (
+                        <input
+                          aria-label="核实依据"
+                          placeholder="核实依据，如：已发送文件夹里有这封"
+                          value={checkNotes[n.id] || ""}
+                          onChange={(e) =>
+                            setCheckNotes({ ...checkNotes, [n.id]: e.target.value })
+                          }
+                        />
+                      )}
                       {n.delivery === "VERIFY" &&
                         [true, false].map((ok) => (
                           <button
                             key={String(ok)}
+                            disabled={busy || !checkNotes[n.id]?.trim()}
                             onClick={() =>
                               action(async () => {
                                 await api(
                                   "notices/" + n.id + "/delivery-check",
                                   "POST",
-                                  { accepted: ok },
+                                  { accepted: ok, note: checkNotes[n.id] },
                                 );
                                 await reload();
                               })

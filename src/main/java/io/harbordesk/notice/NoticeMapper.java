@@ -31,23 +31,53 @@ public interface NoticeMapper {
   @Update("update notice set delivery=#{status} where id=#{id}")
   void updateDelivery(String id, DeliveryStatus status);
 
-  /** Back to the start, including the publish, so the next scan sends it again. */
-  @Update("update notice set delivery='QUEUED',published_at=null where id=#{id}")
-  void requeue(String id);
+  /** Back to the start, including the publish, so a scan after retryAt sends it again. */
+  @Update(
+    """
+    update notice set delivery='QUEUED',published_at=null,send_attempts=#{attempts},
+    retry_at=#{retryAt},send_error=#{error} where id=#{id}
+    """
+  )
+  void requeue(String id, int attempts, OffsetDateTime retryAt, String error);
 
-  @Update("update notice set delivery='SENDING',sending_since=current_timestamp where id=#{id}")
+  @Update(
+    """
+    update notice set delivery='SENDING',sending_since=current_timestamp,
+    send_attempts=send_attempts+1 where id=#{id}
+    """
+  )
   void markSending(String id);
+
+  /** The program cannot settle this one; error tells the operator what is known. */
+  @Update("update notice set delivery='VERIFY',send_error=#{error} where id=#{id}")
+  void askForCheck(String id, String error);
+
+  @Update(
+    """
+    update notice set checked_by=#{operator},check_note=#{note},checked_at=current_timestamp
+    where id=#{id}
+    """
+  )
+  void recordCheck(String id, String operator, String note);
 
   @Update("update notice set delivery='SENT',sent_at=#{sentAt},due_at=#{dueAt} where id=#{id}")
   void markSent(String id, OffsetDateTime sentAt, OffsetDateTime dueAt);
 
   /** Sends that never finished are moved to VERIFY instead of being retried blindly. */
   @Update(
-    "update notice set delivery='VERIFY' where delivery='SENDING' and sending_since<#{startedBefore}"
+    """
+    update notice set delivery='VERIFY',send_error='发送中断，结果未知'
+    where delivery='SENDING' and sending_since<#{startedBefore}
+    """
   )
   void moveStuckSendingToVerify(OffsetDateTime startedBefore);
 
-  @Select("select id from notice where delivery='QUEUED' order by created_at limit #{limit}")
+  @Select(
+    """
+    select id from notice where delivery='QUEUED' and (retry_at is null or retry_at<=current_timestamp)
+    order by created_at limit #{limit}
+    """
+  )
   List<String> findQueuedIds(int limit);
 
   /**
@@ -58,6 +88,7 @@ public interface NoticeMapper {
     """
     select id from notice where delivery='QUEUED'
     and (published_at is null and created_at<#{unconfirmedBefore} or published_at<#{confirmedBefore})
+    and (retry_at is null or retry_at<=current_timestamp)
     order by created_at limit #{limit}
     """
   )
@@ -70,12 +101,16 @@ public interface NoticeMapper {
   @Update("update notice set published_at=#{at} where id=#{id}")
   void markPublished(String id, OffsetDateTime at);
 
-  /** Sent notices past their deadline that still have a pending container without a follow-up. */
+  /**
+   * Sent notices past their deadline that still have a pending container without a follow-up. One
+   * waiting for a person to check its reply already has a task.
+   */
   @Select(
     """
     select distinct n.id from notice n join confirmation c on c.notice_id=n.id
     where n.delivery='SENT' and n.due_at<=current_timestamp and c.state='PENDING'
-    and not exists(select 1 from task t where t.kind='OVERDUE' and t.confirmation_id=c.id)
+    and not exists(select 1 from task t where t.confirmation_id=c.id
+      and (t.kind='OVERDUE' or t.kind='REVIEW' and t.is_open))
     limit #{limit}
     """
   )

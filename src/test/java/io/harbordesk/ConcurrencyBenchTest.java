@@ -117,7 +117,7 @@ class ConcurrencyBenchTest {
   private void overdueNoLock(String item) {
     tx.executeWithoutResult(s -> {
       String state = db.queryForObject("select state from confirmation where id=?", String.class, item);
-      if ("PENDING".equals(state)) tasks.createIfAbsent(item, TaskKind.OVERDUE, "收货安排仍待客户确认");
+      if ("PENDING".equals(state)) tasks.open(item, TaskKind.OVERDUE, "收货安排仍待客户确认");
     });
   }
 

@@ -199,7 +199,7 @@ class MapperTest {
 
   @Test
   void handoffMovesOwnerAndOpenTasks() {
-    tasks.createIfAbsent(item, TaskKind.OVERDUE, "note");
+    tasks.open(item, TaskKind.OVERDUE, "note");
     String next = owner + "-b";
     shipments.updateOwner(ship, next);
     tasks.reassignOpenTasks(ship, next);
@@ -225,7 +225,7 @@ class MapperTest {
     notices.markSent(notice, now.minusDays(2), now.minusDays(1));
     assertThat(notices.findDueWithoutFollowup(1000)).contains(notice);
     assertThat(confirmations.findIdsPastDue(notice)).containsExactly(item);
-    tasks.createIfAbsent(item, TaskKind.OVERDUE, "note");
+    tasks.open(item, TaskKind.OVERDUE, "note");
     assertThat(notices.findDueWithoutFollowup(1000)).doesNotContain(notice);
 
     var backlog = tasks.backlogByOwner().stream().filter(b -> b.ownerName().equals(owner)).findFirst().orElseThrow();
@@ -248,16 +248,16 @@ class MapperTest {
     assertThat(past.evidence()).isEqualTo("ok");
     assertThat(past.delivery()).isEqualTo(DeliveryStatus.QUEUED);
 
-    assertThat(confirmations.countSuperseded(notice)).isZero();
+    assertThat(confirmations.countOutdated(notice)).isZero();
     confirmations.supersedeForNotice(notice);
-    assertThat(confirmations.countSuperseded(notice)).isEqualTo(1);
+    assertThat(confirmations.countOutdated(notice)).isEqualTo(1);
   }
 
   @Test
   void tasksAreCreatedOnceAndClosed() {
-    tasks.createIfAbsent(item, TaskKind.OVERDUE, "first");
-    tasks.createIfAbsent(item, TaskKind.OVERDUE, "second");
-    tasks.createIfAbsent(item, TaskKind.REVIEW, "review");
+    tasks.open(item, TaskKind.OVERDUE, "first");
+    tasks.open(item, TaskKind.OVERDUE, "second");
+    tasks.open(item, TaskKind.REVIEW, "review");
     assertThat(tasks.findOpenByOwner(owner)).extracting("note").containsExactly("first", "review");
     // The unique constraint still guards callers that skip the check, as a Spring exception.
     assertThatThrownBy(() -> tasks.insert(Ids.newId(), item, TaskKind.OVERDUE, "dup"))

@@ -62,8 +62,14 @@ public interface ConfirmationMapper {
   @Update("update confirmation set state='SUPERSEDED' where notice_id=#{noticeId}")
   void supersedeForNotice(String noticeId);
 
-  @Select("select count(*) from confirmation where notice_id=#{noticeId} and state='SUPERSEDED'")
-  int countSuperseded(String noticeId);
+  /** Containers whose plan was replaced, or whose ETA moved, after the notice text was written. */
+  @Select(
+    """
+    select count(*) from confirmation c join shipment s on s.id=c.shipment_id
+    where c.notice_id=#{noticeId} and (c.state='SUPERSEDED' or s.eta<>c.eta)
+    """
+  )
+  int countOutdated(String noticeId);
 
   /** Confirmation ids of a sent notice whose follow-up deadline has passed. */
   @Select(

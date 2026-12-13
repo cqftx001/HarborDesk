@@ -187,3 +187,21 @@ mvn test -Dtest=NoticeQueueTest -Dmq=true
 cd web && npm ci && cd ..
 AI_API_KEY=... AI_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode AI_MODEL=qwen-plus mvn test -Dtest=PortLookupEvalTest -Dports=true
 ```
+
+## 8. 业务场景核对（2026-12-13）
+
+先写测试在旧代码上复现，再修改。旧代码结果为实际运行所得。
+
+| 场景 | 改前 | 改后 | 测试 |
+| --- | --- | --- | --- |
+| 一封信问 A、B、C，客户只回了 A、B | C 也进人工核对 | C 继续待回复，到期才催 | `ReviewFlowTest.oneReplyIsSettledContainerByContainer` |
+| B 的改期待人工核对时，24 小时到期 | 同一柜再多一条超时待办 | 只保留核对待办，驳回后才催 | 同上 |
+| 驳回后，客户又来一封回信 | 待办不再出现 | 待办重新打开 | `aSecondReplyAfterADismissalIsBackOnTheToDoList` |
+| 通知排队时 ETA 变了（仍早于收货日） | 发出旧 ETA | 旧通知作废，不发 | `ConfirmationFlowTest.aQueuedNoticeWithAnOldEtaIsNotSent` |
+| 连不上邮件服务器 | 直接转人工 | 自动重试，恢复后只发 1 封；5 次失败转人工 | `DeliveryFailureTest` |
+| 服务器收下邮件后断线 | 转人工 | 仍转人工，不自动重发；记录核实人和依据 | 同上 |
+| POST 被业务规则拒绝（如缺收货日期） | 返回 401「登录过期」 | 返回 400 和原因 | `ErrorResponseTest` |
+
+- `ReviewFlowTest` 也在 PostgreSQL 16 上跑过；`NoticeQueueTest` 在真实 RabbitMQ 上重跑，4 项通过，50 条积压扫描 12 轮后队列仍是 50 条。
+- 邮件服务器是测试里的本地替身，没有接真实邮箱。
+- 第 2、4 节的模型评测没有因这次修改重跑：提示词没变，只是「没提到」的柜不再算作待核对。
