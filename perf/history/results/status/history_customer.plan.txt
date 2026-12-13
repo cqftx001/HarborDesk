@@ -1,0 +1,29 @@
+                                                                             QUERY PLAN                                                                             
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=1.27..3196.58 rows=21 width=652) (actual time=119.062..119.071 rows=0 loops=1)
+   Buffers: shared hit=12103 read=12536 written=5517
+   ->  Nested Loop Left Join  (cost=1.27..75927.96 rows=499 width=652) (actual time=119.061..119.069 rows=0 loops=1)
+         Buffers: shared hit=12103 read=12536 written=5517
+         ->  Nested Loop Left Join  (cost=0.85..75693.91 rows=499 width=627) (actual time=119.060..119.068 rows=0 loops=1)
+               Buffers: shared hit=12103 read=12536 written=5517
+               ->  Index Scan Backward using shipment_created on shipment s  (cost=0.42..71586.86 rows=499 width=604) (actual time=119.059..119.067 rows=0 loops=1)
+                     Filter: ((customer)::text = 'Cust100000'::text)
+                     Rows Removed by Filter: 1000000
+                     Buffers: shared hit=12103 read=12536 written=5517
+               ->  Index Scan using confirmation_shipment_id_revision_key on confirmation c  (cost=0.42..8.22 rows=1 width=30) (never executed)
+                     Index Cond: ((shipment_id)::text = (s.id)::text)
+                     Filter: ((state)::text <> 'SUPERSEDED'::text)
+         ->  Index Scan using notice_pkey on notice n  (cost=0.42..0.46 rows=1 width=12) (never executed)
+               Index Cond: ((id)::text = (c.notice_id)::text)
+         SubPlan 1
+           ->  Seq Scan on task t  (cost=0.00..0.00 rows=1 width=0) (never executed)
+                 Filter: (is_open AND ((confirmation_id)::text = (c.id)::text) AND ((kind)::text = 'REVIEW'::text))
+         SubPlan 3
+           ->  Seq Scan on task t_1  (cost=0.00..0.00 rows=1 width=0) (never executed)
+                 Filter: (is_open AND ((confirmation_id)::text = (c.id)::text) AND ((kind)::text = 'OVERDUE'::text))
+ Planning:
+   Buffers: shared hit=592
+ Planning Time: 1.506 ms
+ Execution Time: 119.125 ms
+(25 rows)
+

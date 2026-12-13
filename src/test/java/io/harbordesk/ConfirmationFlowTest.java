@@ -29,6 +29,7 @@ import org.springframework.web.server.ResponseStatusException;
     "spring.datasource.url=jdbc:h2:mem:desk-test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
     "desk.lookup-ms=3600000",
     "desk.scan-ms=3600000",
+    "desk.arrival-ms=3600000",
     "desk.followup=PT0S",
     "desk.ai=false",
     "desk.smtp=false",

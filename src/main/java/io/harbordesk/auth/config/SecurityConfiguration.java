@@ -45,7 +45,8 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/token/refresh",
                                 "/api/auth/register").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/app.js", "/style.css", "/error").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/app.js", "/style.css", "/error",
+                                "/ports/*.html").permitAll()
                         .requestMatchers("/api/reports/**").hasRole("MANAGER")
                         .requestMatchers("/api/**").access(employee)
                         .anyRequest().authenticated()

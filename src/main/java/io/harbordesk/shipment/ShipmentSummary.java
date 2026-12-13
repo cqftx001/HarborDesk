@@ -16,5 +16,6 @@ public record ShipmentSummary(
   String ownerName,
   ConfirmationState confirmationState,
   String confirmationId,
+  ShipmentStatus status,
   OffsetDateTime createdAt
 ) {}

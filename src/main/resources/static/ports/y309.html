@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Y309 Terminals - Track and Trace (demo)</title>
+<style>body{font:15px sans-serif;margin:40px;background:#f4f6f8}.card{background:#fff;padding:16px;margin-top:16px;width:340px}dt{color:#666}</style>
+<h1>Y309 Terminals</h1>
+<h2>Track &amp; Trace</h2>
+<p>Demo page with made-up data. Dates are shown as DD/MM/YYYY.</p>
+<form id="f">
+  <label>Owner code <input id="owner" maxlength="4" size="5" placeholder="4 letters"></label>
+  <label>Serial number <input id="serial" maxlength="7" size="9" placeholder="7 digits"></label>
+  <button>Track</button>
+</form>
+<div id="out"></div>
+<script>
+  // owner code, serial number, vessel, days from today until: departure, arrival
+  const DATA = [
+    ["DEMO", "0000003", "Coral Finch", -11, 2], ["DEMO", "0000021", "Coral Finch", -11, 3],
+    ["DEMO", "0000022", "Amber Swift", -6, 8], ["DEMO", "0000023", "Amber Swift", -6, 8],
+    ["DEMO", "0000024", "Pale Osprey", -17, 1], ["DEMO", "0000025", "Pale Osprey", -17, 0],
+    ["DEMO", "0000026", "Dusk Kite", -2, 12], ["DEMO", "0000027", "Dusk Kite", -2, null],
+  ];
+  const day = (n) => n === null ? "not announced" : new Date(Date.now() + n * 864e5).toLocaleDateString("en-GB");
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const r = DATA.find((x) => x[0] === owner.value.trim().toUpperCase() && x[1] === serial.value.trim());
+    out.innerHTML = r
+      ? `<div class="card"><h3>${r[0]} ${r[1]}</h3><dl><dt>Vessel</dt><dd>${r[2]}</dd>
+         <dt>Departed</dt><dd>${day(r[3])}</dd><dt>Expected arrival</dt><dd>${day(r[4])}</dd></dl></div>`
+      : `<div class="card">Unit not in system</div>`;
+  };
+</script>

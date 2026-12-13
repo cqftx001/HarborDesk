@@ -12,7 +12,8 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * RabbitMQ wiring, only when desk.mq=true. A sent notice publishes to the delay queue; when its
- * TTL expires the message dead-letters to the due queue and the follow-up check runs.
+ * TTL expires the message dead-letters to the due queue and the follow-up check runs. The listener
+ * acknowledges after its method returns; an exception is retried, then dead-lettered to failed.
  */
 @Configuration
 @ConditionalOnProperty(name = "desk.mq", havingValue = "true")
@@ -27,7 +28,10 @@ public class NoticeQueueConfig {
   @Bean
   public Declarables noticeQueues() {
     DirectExchange exchange = new DirectExchange(NoticeDispatcher.DEAD_LETTER_EXCHANGE);
-    Queue due = QueueBuilder.durable(NoticeDispatcher.DUE_QUEUE).build();
+    Queue send = withFailures(NoticeDispatcher.SEND_QUEUE);
+    Queue due = withFailures(NoticeDispatcher.DUE_QUEUE);
+    // Kept for a person to inspect; the scan recovers the work itself, so old entries may drop.
+    Queue failed = QueueBuilder.durable(NoticeDispatcher.FAILED_QUEUE).maxLength(1000L).build();
     Queue delay = QueueBuilder.durable(dispatcher.delayQueue())
       .ttl(Math.toIntExact(dispatcher.followUpDelay().toMillis()))
       .deadLetterExchange(NoticeDispatcher.DEAD_LETTER_EXCHANGE)
@@ -37,9 +41,19 @@ public class NoticeQueueConfig {
       exchange,
       due,
       delay,
-      QueueBuilder.durable(NoticeDispatcher.SEND_QUEUE).build(),
-      BindingBuilder.bind(due).to(exchange).with("due")
+      send,
+      failed,
+      BindingBuilder.bind(due).to(exchange).with("due"),
+      BindingBuilder.bind(failed).to(exchange).with("failed")
     );
+  }
+
+  /** Messages still failing after the listener's retries go to the failed queue. */
+  private static Queue withFailures(String name) {
+    return QueueBuilder.durable(name)
+      .deadLetterExchange(NoticeDispatcher.DEAD_LETTER_EXCHANGE)
+      .deadLetterRoutingKey("failed")
+      .build();
   }
 
   @RabbitListener(queues = NoticeDispatcher.SEND_QUEUE)

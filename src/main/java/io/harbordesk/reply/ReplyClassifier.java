@@ -1,6 +1,7 @@
 package io.harbordesk.reply;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.harbordesk.importing.CargoSheet;
 import io.harbordesk.notice.NoticeItem;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -53,13 +54,13 @@ public class ReplyClassifier {
 
   private final ObjectMapper json;
   private final ChatModel model;
-  private final SheetReferenceClient sheet;
+  private final CargoSheet sheet;
   private final boolean aiEnabled;
 
   public ReplyClassifier(
     ObjectMapper json,
     ChatModel model,
-    SheetReferenceClient sheet,
+    CargoSheet sheet,
     @Value("${desk.ai}") boolean aiEnabled
   ) {
     this.json = json;
@@ -156,7 +157,7 @@ public class ReplyClassifier {
   /** At most one optional sheet lookup, then a final turn with no tools available. */
   private AssistantMessage askModel(List<Message> messages, NoticeReferenceTool tool)
     throws Exception {
-    if (!sheet.enabled()) return model.call(new Prompt(messages)).getResult().getOutput();
+    if (!sheet.connected()) return model.call(new Prompt(messages)).getResult().getOutput();
     var options = ToolCallingChatOptions.builder()
       .toolCallbacks(ToolCallbacks.from(tool))
       .internalToolExecutionEnabled(false)

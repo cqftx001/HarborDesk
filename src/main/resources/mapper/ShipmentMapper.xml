@@ -4,8 +4,24 @@
 
   <!-- A shipment and the state of its current (not superseded) confirmation. -->
   <sql id="summary">
-    select s.*,c.state as confirmation_state,c.id as confirmation_id from shipment s
+    select s.*,c.state as confirmation_state,c.id as confirmation_id,
+    case
+      when c.state='CONFIRMED' then 'CONFIRMED'
+      when s.change_note is not null then 'REPLAN'
+      when c.state='PENDING' then case
+        when n.delivery='VERIFY' then 'CHECK'
+        when exists(select 1 from task t where t.confirmation_id=c.id and t.is_open and t.kind='REVIEW')
+          then 'CHECK'
+        when exists(select 1 from task t where t.confirmation_id=c.id and t.is_open and t.kind='OVERDUE')
+          then 'OVERDUE'
+        when n.delivery='SENT' then 'WAITING'
+        else 'SENDING' end
+      when s.lookup_state='FOUND' then 'READY'
+      else s.lookup_state
+    end as status
+    from shipment s
     left join confirmation c on c.shipment_id=s.id and c.state!='SUPERSEDED'
+    left join notice n on n.id=c.notice_id
   </sql>
 
   <!--
@@ -34,9 +50,16 @@
     order by s.created_at desc,s.id desc limit #{limit}
   </select>
 
-  <select id="findAllSummaries" resultType="io.harbordesk.shipment.ShipmentSummary">
+  <select id="findSummaries" resultType="io.harbordesk.shipment.ShipmentSummary">
     <include refid="summary"/>
-    order by s.id
+    where s.id in <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </select>
+
+  <select id="findArriving" resultType="io.harbordesk.shipment.Shipment">
+    select * from shipment
+    where lookup_state='FOUND' and eta between #{from} and #{to}
+    and (receipt_date is null or change_note is not null)
+    order by eta,id
   </select>
 
 </mapper>

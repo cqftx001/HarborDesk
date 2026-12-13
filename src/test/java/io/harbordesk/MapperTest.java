@@ -48,6 +48,7 @@ import org.springframework.transaction.support.TransactionTemplate;
     "spring.datasource.password=${mapper.password:}",
     "desk.lookup-ms=3600000",
     "desk.scan-ms=3600000",
+    "desk.arrival-ms=3600000",
     "desk.ai=false",
     "desk.smtp=false",
     "desk.mq=false",
@@ -128,7 +129,7 @@ class MapperTest {
   void unfinishedFollowsTheWorkStillToDo() {
     String fresh = insertShipment("Acme"); // imported, never planned
     assertThat(unfinished()).contains(ship, fresh);
-    assertThat(shipments.findAllSummaries()).extracting("id").contains(ship);
+    assertThat(shipments.findSummaries(List.of(ship))).extracting("id").contains(ship);
 
     confirmations.markConfirmed(item, "ok");
     assertThat(unfinished()).contains(fresh).doesNotContain(ship);

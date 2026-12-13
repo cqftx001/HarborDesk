@@ -1,0 +1,6 @@
+history_first            n=300 p50=0.70ms p95=0.94ms
+history_deep             n=300 p50=0.46ms p95=0.59ms
+history_container        n=300 p50=0.36ms p95=0.41ms
+history_customer         n=300 p50=3.05ms p95=3.34ms
+history_customer_month   n=300 p50=0.97ms p95=1.13ms
+unfinished               n=300 p50=1.48ms p95=1.61ms

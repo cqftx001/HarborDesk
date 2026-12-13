@@ -19,27 +19,30 @@ public class ImportController {
   public record SubmitBatchRequest(String requestId, List<SheetRow> rows) {}
 
   private final ImportBatchService importService;
-  private final CargoSheetClient sheet;
+  private final CargoSheet sheet;
+  private final SheetSync sheetSync;
   private final AccountDirectory accounts;
 
   public ImportController(
     ImportBatchService importService,
-    CargoSheetClient sheet,
+    CargoSheet sheet,
+    SheetSync sheetSync,
     AccountDirectory accounts
   ) {
     this.importService = importService;
     this.sheet = sheet;
+    this.sheetSync = sheetSync;
     this.accounts = accounts;
   }
 
   @GetMapping("/sheet/preview")
-  public List<SheetRow> preview() throws Exception {
-    return sheet.preview();
+  public List<SheetLine> preview() {
+    return sheet.read();
   }
 
   @PostMapping("/sheet/sync")
-  public void syncNow() throws Exception {
-    importService.syncSheetNow();
+  public void syncNow() {
+    sheetSync.sync();
   }
 
   @PostMapping("/batches")

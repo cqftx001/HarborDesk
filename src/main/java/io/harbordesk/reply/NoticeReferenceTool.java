@@ -1,5 +1,8 @@
 package io.harbordesk.reply;
 
+import io.harbordesk.importing.CargoSheet;
+import io.harbordesk.importing.SheetLine;
+import io.harbordesk.importing.SheetRow;
 import io.harbordesk.notice.NoticeItem;
 import java.util.ArrayList;
 import java.util.List;
@@ -12,11 +15,11 @@ import org.springframework.ai.tool.annotation.Tool;
  */
 class NoticeReferenceTool {
 
-  private final SheetReferenceClient sheet;
+  private final CargoSheet sheet;
   private final List<NoticeItem> items;
   private boolean used;
 
-  NoticeReferenceTool(SheetReferenceClient sheet, List<NoticeItem> items) {
+  NoticeReferenceTool(CargoSheet sheet, List<NoticeItem> items) {
     this.sheet = sheet;
     this.items = items;
   }
@@ -28,24 +31,25 @@ class NoticeReferenceTool {
   @Tool(
     description = "Look up customer aliases and current terminal for this notice's containers when the reply uses an unknown reference. Current sheet data may differ from original notice."
   )
-  public List<Map<String, String>> lookupNoticeReferences() throws Exception {
+  public List<Map<String, String>> lookupNoticeReferences() {
     if (used) return List.of();
     used = true;
     List<Map<String, String>> matches = new ArrayList<>();
-    for (var row : sheet.readCargoRows()) {
+    for (SheetLine line : sheet.read()) {
+      SheetRow row = line.row();
       for (NoticeItem item : items) {
         if (
-          row.path(0).asText().equals(item.shipmentId()) &&
-          row.path(1).asText().equals(item.container()) &&
-          row.path(2).asText().equals(item.customer())
+          row.id().equals(item.shipmentId()) &&
+          row.container().equals(item.container()) &&
+          row.customer().equals(item.customer())
         ) matches.add(
           Map.of(
             "container",
             item.container(),
             "terminal",
-            row.path(4).asText(),
+            row.terminal(),
             "alias",
-            row.path(6).asText()
+            line.alias() == null ? "" : line.alias()
           )
         );
       }

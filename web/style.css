@@ -249,3 +249,7 @@ td.quote {
 td.actions button {
   margin: 0 0.3em 0.3em 0;
 }
+.late {
+  color: #c62828;
+  font-weight: 700;
+}

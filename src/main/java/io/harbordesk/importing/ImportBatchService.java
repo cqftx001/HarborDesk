@@ -15,8 +15,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -30,15 +28,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class ImportBatchService {
 
-  private static final Logger log = LoggerFactory.getLogger(ImportBatchService.class);
   private static final Duration TRACKING_CACHE_TTL = Duration.ofMinutes(3);
 
   private final ImportBatchMapper batches;
   private final ShipmentMapper shipments;
   private final ShipmentService shipmentService;
   private final AccountDirectory accounts;
-  private final CargoSheetClient sheet;
-  private final TrackingClient tracking;
+  private final PortLookup ports;
   private final StringRedisTemplate redis;
   private final TransactionTemplate tx;
   private final ObjectMapper json;
@@ -48,8 +44,7 @@ public class ImportBatchService {
     ShipmentMapper shipments,
     ShipmentService shipmentService,
     AccountDirectory accounts,
-    CargoSheetClient sheet,
-    TrackingClient tracking,
+    PortLookup ports,
     StringRedisTemplate redis,
     TransactionTemplate tx,
     ObjectMapper json
@@ -58,8 +53,7 @@ public class ImportBatchService {
     this.shipments = shipments;
     this.shipmentService = shipmentService;
     this.accounts = accounts;
-    this.sheet = sheet;
-    this.tracking = tracking;
+    this.ports = ports;
     this.redis = redis;
     this.tx = tx;
     this.json = json;
@@ -154,8 +148,9 @@ public class ImportBatchService {
     }
   }
 
-  /** Caches successful lookups for three minutes so re-imports do not hit the terminal again. */
-  private TrackingResult lookupWithCache(SheetRow row) throws Exception {
+  /** An AI lookup takes seconds, so a date found is kept for three minutes. */
+  private TrackingResult lookupWithCache(SheetRow row) {
+    if (!ports.usesAi()) return ports.lookup(row);
     String key =
       "harbordesk:tracking:" + row.terminal() + ":" + row.id() + ":" + row.container();
     try {
@@ -164,7 +159,7 @@ public class ImportBatchService {
     } catch (Exception ignored) {
       // Redis down: fall through to a live lookup.
     }
-    TrackingResult result = tracking.lookup(row);
+    TrackingResult result = ports.lookup(row);
     if (result.state() == LookupState.FOUND) {
       try {
         redis.opsForValue().set(key, json.writeValueAsString(result), TRACKING_CACHE_TTL);
@@ -173,19 +168,5 @@ public class ImportBatchService {
       }
     }
     return result;
-  }
-
-  public void syncSheetNow() throws Exception {
-    sheet.writeStatus(shipments.findAllSummaries(), true);
-  }
-
-  @Scheduled(fixedDelay = 60000, initialDelay = 60000)
-  public void syncSheetPeriodically() {
-    if (!sheet.connected()) return;
-    try {
-      sheet.writeStatus(shipments.findAllSummaries(), false);
-    } catch (Exception e) {
-      log.warn("Sheet status sync pending: {}", e.getClass().getSimpleName());
-    }
   }
 }

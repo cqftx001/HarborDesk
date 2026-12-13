@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>T718 码头 · 货物查询（演示）</title>
+<style>body{font:15px sans-serif;margin:40px}</style>
+<h1>T718 码头 · 货物查询</h1>
+<p>演示页面，数据均为虚构。</p>
+<form id="f">
+  <label>查询方式 <select id="by"><option value="bl">提单号</option><option value="no">箱号</option></select></label>
+  <label>号码 <input id="key"></label>
+  <button>查询</button>
+</form>
+<p id="out"></p>
+<script>
+  // 箱号、提单号、船名、距今天的天数：离港、抵港、免费堆存截止
+  const DATA = [
+    ["DEMO0000004", "BL7001", "晨雁", -5, 10, 14], ["DEMO0000031", "BL7002", "晨雁", -5, 10, 14],
+    ["DEMO0000032", "BL7003", "远鸥", -13, 1, 5], ["DEMO0000033", "BL7004", "远鸥", -13, 1, 6],
+    ["DEMO0000034", "BL7005", "青鹭", -8, 3, 8], ["DEMO0000035", "BL7006", "青鹭", -8, 7, 11],
+    ["DEMO0000036", "BL7007", "白鹳", -1, 20, 24], ["DEMO0000037", "BL7008", "白鹳", -1, null, null],
+  ];
+  const day = (n) => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`; };
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const r = DATA.find((x) => x[by.value === "bl" ? 1 : 0] === key.value.trim().toUpperCase());
+    out.textContent = !r ? "没有查到相关货物，请检查查询方式和号码。"
+      : r[4] === null ? `${r[0]} 由「${r[2]}」轮承运，${day(r[3])}离港，抵港时间待定。`
+      : `${r[0]} 由「${r[2]}」轮承运，${day(r[3])}离港，预计${day(r[4])}抵港，免费堆存至${day(r[5])}。`;
+  };
+</script>

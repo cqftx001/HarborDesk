@@ -22,6 +22,18 @@ const label = {
   ERROR: "需人工核对",
 };
 const status = (v) => label[v] || v;
+const progressLabel = {
+  UNAVAILABLE: "查询失败",
+  NOT_FOUND: "未查到",
+  NO_ETA: "暂无 ETA",
+  READY: "待通知",
+  SENDING: "待发送",
+  WAITING: "待回复",
+  OVERDUE: "超时未确认",
+  CHECK: "待核实",
+  CONFIRMED: "已确认",
+  REPLAN: "需重新安排",
+};
 const aiVerdict = {
   CONFIRMED: "同意，但未点名柜号",
   PENDING: "待定，依据不足",
@@ -97,6 +109,7 @@ function App() {
     setTasks(t);
     setReviews(r);
     if (batch) setProgress(await api("batches/" + encodeURIComponent(batch)));
+    if (view === "货柜表格") setPreview(await api("sheet/preview"));
     if (me?.manager && view === "主管简报")
       setReport(await api("reports/today"));
   }
@@ -132,7 +145,7 @@ function App() {
         );
   const nav = [
     "货柜台账",
-    "表格导入",
+    "货柜表格",
     "邮件与回信",
     "回信核对",
     "我的待办",
@@ -283,7 +296,7 @@ function App() {
                   onClick={() =>
                     action(async () => {
                       await api("sheet/sync", "POST");
-                      setMsg("已同步至 DeskStatus");
+                      setMsg("ETA 和状态已写回表格");
                     })
                   }
                 >
@@ -325,7 +338,7 @@ function App() {
                   "客户",
                   "码头",
                   "ETA",
-                  "确认",
+                  "状态",
                   "负责人",
                   "建单",
                 ]}
@@ -341,7 +354,9 @@ function App() {
                     </td>
                     <td>
                       <button
-                        className="link"
+                        className={
+                          s.status === "OVERDUE" ? "link late" : "link"
+                        }
                         onClick={() => action(() => open(s.id))}
                       >
                         {s.container}
@@ -357,9 +372,7 @@ function App() {
                     </td>
                     <td>
                       <em>
-                        {s.changeNote
-                          ? "需重新安排"
-                          : status(s.confirmationState) || "待发通知"}
+                        {progressLabel[s.status]}
                       </em>
                     </td>
                     <td>{s.ownerName}</td>
@@ -367,7 +380,7 @@ function App() {
                   </tr>
                 ))}
               </Grid>
-              {!rows.length && <p>暂无匹配记录。可从「表格导入」建单。</p>}
+              {!rows.length && <p>暂无匹配记录。可从「货柜表格」建单。</p>}
               {tab === "未完成" && ships.length === 1000 && (
                 <p>未完成货柜超过 1000 个，只显示最新的 1000 个。</p>
               )}
@@ -383,24 +396,27 @@ function App() {
               )}
             </>
           )}
-          {view === "表格导入" && (
+          {view === "货柜表格" && (
             <>
-              <button
-                className="primary"
-                onClick={() =>
-                  action(async () => {
-                    const rows = await api("sheet/preview");
-                    setPreview(rows);
-                    setPicks(rows.map((r) => r.id));
-                  })
-                }
-              >
-                读取表格预览
-              </button>
+              <p>
+                表格由 OP 维护。勾选后，AI 到码头网页查询 ETA 并填回表格；
+                {me.ai ? "" : "当前未启用 AI，直接采用表格里已填的 ETA。"}
+                状态由系统更新。
+              </p>
               {preview.length > 0 && (
                 <>
-                  <Grid heads={["选择", "运输编号", "柜号", "客户", "码头"]}>
-                    {preview.map((r) => (
+                  <Grid
+                    heads={[
+                      "选择",
+                      "运输编号",
+                      "柜号",
+                      "客户",
+                      "码头",
+                      "ETA",
+                      "状态",
+                    ]}
+                  >
+                    {preview.map(({ row: r, status: state }) => (
                       <tr key={r.id}>
                         <td>
                           <input
@@ -410,26 +426,46 @@ function App() {
                           />
                         </td>
                         <td>{r.id}</td>
-                        <td>{r.container}</td>
+                        <td
+                          className={
+                            state === progressLabel.OVERDUE ? "late" : ""
+                          }
+                        >
+                          {r.container}
+                        </td>
                         <td>{r.customer}</td>
                         <td>{r.terminal}</td>
+                        <td>{r.eta}</td>
+                        <td>{state}</td>
                       </tr>
                     ))}
                   </Grid>
+                  <button
+                    onClick={() =>
+                      setPicks(
+                        preview.filter((l) => !l.row.eta).map((l) => l.row.id),
+                      )
+                    }
+                  >
+                    选中没有 ETA 的
+                  </button>{" "}
                   <button
                     disabled={busy || !picks.length}
                     onClick={() =>
                       action(async () => {
                         const b = await api("batches", "POST", {
                           requestId: crypto.randomUUID(),
-                          rows: preview.filter((r) => picks.includes(r.id)),
+                          rows: preview
+                            .map((l) => l.row)
+                            .filter((r) => picks.includes(r.id)),
                         });
                         setBatch(b.id);
-                        setMsg("已提交，查柜结果将逐票显示");
+                        setPicks([]);
+                        setMsg("已提交，结果将逐柜显示");
                       })
                     }
                   >
-                    创建所选跟踪单
+                    查询 ETA（{picks.length}）
                   </button>
                 </>
               )}

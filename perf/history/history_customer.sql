@@ -1,4 +1,3 @@
 \set i random(0, 1999)
-select s.*,c.state as confirmation_state,c.id as confirmation_id from shipment s
-left join confirmation c on c.shipment_id=s.id and c.state!='SUPERSEDED'
+select s.*,c.state as confirmation_state,c.id as confirmation_id, case when c.state='CONFIRMED' then 'CONFIRMED' when s.change_note is not null then 'REPLAN' when c.state='PENDING' then case when n.delivery='VERIFY' then 'CHECK' when exists(select 1 from task t where t.confirmation_id=c.id and t.is_open and t.kind='REVIEW') then 'CHECK' when exists(select 1 from task t where t.confirmation_id=c.id and t.is_open and t.kind='OVERDUE') then 'OVERDUE' when n.delivery='SENT' then 'WAITING' else 'SENDING' end when s.lookup_state='FOUND' then 'READY' else s.lookup_state end as status from shipment s left join confirmation c on c.shipment_id=s.id and c.state!='SUPERSEDED' left join notice n on n.id=c.notice_id
 where s.customer='Cust' || :i order by s.created_at desc,s.id desc limit 21;

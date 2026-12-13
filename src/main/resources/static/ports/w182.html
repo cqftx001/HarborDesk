@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Pier W182 - Container Availability (demo)</title>
+<style>body{font:15px sans-serif;margin:40px}td,th{border:1px solid #999;padding:6px 12px}</style>
+<h1>Pier W182 &middot; Container Availability</h1>
+<p>Demo page with made-up data.</p>
+<form id="f">
+  <label>Container number <input id="no" placeholder="ABCD1234567"></label>
+  <button>Search</button>
+</form>
+<div id="out"></div>
+<script>
+  // container, vessel, days from today until: departure, arrival, last free day
+  const DATA = [
+    ["DEMO0000001", "Blue Heron", -14, 1, 5], ["DEMO0000002", "Blue Heron", -14, 2, 6],
+    ["DEMO0000011", "Silver Tern", -9, 6, 10], ["DEMO0000012", "Silver Tern", -9, 6, 11],
+    ["DEMO0000013", "Grey Plover", -20, 0, 4], ["DEMO0000014", "Grey Plover", -20, 3, 7],
+    ["DEMO0000015", "Night Egret", -3, 15, 19], ["DEMO0000016", "Night Egret", -3, null, null],
+  ];
+  const day = (n) => n === null ? "TBD" : new Date(Date.now() + n * 864e5)
+    .toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const r = DATA.find((x) => x[0] === no.value.trim().toUpperCase());
+    out.innerHTML = r
+      ? `<table><tr><th>Container</th><th>Vessel</th><th>ETD origin</th><th>ETA</th><th>Last free day</th></tr>
+         <tr><td>${r[0]}</td><td>${r[1]}</td><td>${day(r[2])}</td><td>${day(r[3])}</td><td>${day(r[4])}</td></tr></table>`
+      : "<p>No record found.</p>";
+  };
+</script>

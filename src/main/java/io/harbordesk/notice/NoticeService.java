@@ -99,6 +99,22 @@ public class NoticeService {
     return noticeId;
   }
 
+  /**
+   * Same, for a background job whose list may be out of date: shipments that got a plan in the
+   * meantime are left out.
+   */
+  @Transactional
+  public void createNoticeIfStillNeeded(List<String> shipmentIds, LocalDate receiptDate) {
+    List<String> open = shipmentIds
+      .stream()
+      .sorted()
+      .map(id -> shipments.findByIdForUpdate(id).orElseThrow(ApiErrors::notFound))
+      .filter(s -> s.receiptDate() == null || s.changeNote() != null)
+      .map(Shipment::id)
+      .toList();
+    if (!open.isEmpty()) createNotice(open, receiptDate);
+  }
+
   /** Marks one container confirmed. Safe to call twice; a superseded plan cannot be confirmed. */
   @Transactional
   public void confirm(String confirmationId, String evidence) {

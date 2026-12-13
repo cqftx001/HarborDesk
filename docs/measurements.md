@@ -129,6 +129,8 @@ perf/run.sh after
 | 按客户查 | 原来没有 | 2.83 / 3.15 ms |
 | 按客户 + 一个月查 | 原来没有 | 0.81 / 0.94 ms |
 
+2026-12-12 起，列表多返回一个「状态」（要看发信结果和待办），同样方法重测（改后 P50 / P95）：第一页 0.70 / 0.94 ms，第 90 万行之后 0.46 / **0.59 ms**，按柜号 0.36 / 0.41 ms，按客户 3.05 / 3.34 ms，按客户 + 一个月 0.97 / 1.13 ms，未完成列表 1.48 / 1.61 ms。
+
 说明：
 - 只加索引、仍用 `OFFSET 900000` 时 P50 为 639.96 ms，比不加索引还慢：数据库要沿索引逐行走过前面 90 万行。深分页必须改写法。
 - 游标分页不能直接跳到第 N 页，只能往后加载。
@@ -146,3 +148,42 @@ perf/history/run.sh after 300 replies handoffs unfinished history_first history_
 ```
 
 测改前数据时，先删掉 V8 的 6 个索引，再跑 `run.sh before 300 replies handoffs backlog` 和 `run.sh before 50 offset_first offset_deep contains_search`。
+
+## 6. 消息队列
+
+环境：RabbitMQ 4（本机 docker），测试见 `NoticeQueueTest`。
+
+| 场景 | 改前 | 改后 |
+| --- | --- | --- |
+| 50 封通知排队，消费者停住，扫描 12 次（默认间隔下约 2 分钟） | 队列里 650 条消息 | **50 条** |
+| 消费时抛异常 | 消息直接丢弃 | 间隔 1 秒、2 秒重试，共 3 次，再进失败队列 |
+| broker 收到但没有可用队列 | 当作成功 | 不记为已投递，由扫描补发 |
+
+断线实测（PostgreSQL + RabbitMQ，1 次）：停掉 broker 后创建通知，接口正常返回，通知停在排队状态；broker 恢复后 11 秒自动发出，延迟提醒也正常触发。
+
+说明：改前多出的消息不会造成重复发信（发信前有行锁和状态检查），但会占用消费能力。
+
+```sh
+docker compose up -d rabbit      # 等日志出现 Server startup complete
+mvn test -Dtest=NoticeQueueTest -Dmq=true
+```
+
+## 7. AI 查询码头网页
+
+环境：qwen-plus（阿里云百炼），Playwright MCP 0.0.87 + 本机 Chrome，测试见 `PortLookupEvalTest`。三个模拟码头页面，共 27 个用例：21 个有 ETA、3 个还没公布日期、3 个查不到。
+
+| 指标 | 结果 |
+| --- | --- |
+| 结果正确（含“没公布”和“查不到”） | **27/27** |
+| 单柜耗时 | 中位数 7.7 秒，最长 12.7 秒 |
+
+三个页面的差别：W182 输入完整柜号、英文日期；Y309 柜号拆成两栏、日期是日/月/年；T718 要先把查询方式从提单号改成箱号、中文日期。页面上都有离港日等干扰日期。
+
+- 页面是自己写的，只有 3 种，数字只说明方案可行，不代表真实码头网站的准确率。
+- 中途发现模型请求没有读取超时，一次无响应让查询卡住 3 分钟以上；现在 60 秒超时，该柜标为「查询失败」，可以重查。
+- 查询是逐个执行的，100 个柜约 13 分钟（按中位数推算，没有实测）。
+
+```sh
+cd web && npm ci && cd ..
+AI_API_KEY=... AI_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode AI_MODEL=qwen-plus mvn test -Dtest=PortLookupEvalTest -Dports=true
+```

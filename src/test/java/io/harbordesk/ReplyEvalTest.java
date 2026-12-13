@@ -36,6 +36,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
     "spring.datasource.url=jdbc:h2:mem:eval;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
     "desk.lookup-ms=3600000",
     "desk.scan-ms=3600000",
+    "desk.arrival-ms=3600000",
     "desk.ai=${eval.ai:true}",
     "desk.smtp=false",
     "desk.mq=false",

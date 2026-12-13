@@ -1,0 +1,34 @@
+                                                                                  QUERY PLAN                                                                                   
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=17.38..17.38 rows=1 width=652) (actual time=0.082..0.084 rows=1 loops=1)
+   Buffers: shared hit=15 read=3
+   ->  Sort  (cost=17.38..17.38 rows=1 width=652) (actual time=0.081..0.082 rows=1 loops=1)
+         Sort Key: s.created_at DESC, s.id DESC
+         Sort Method: quicksort  Memory: 25kB
+         Buffers: shared hit=15 read=3
+         ->  Nested Loop Left Join  (cost=1.27..17.37 rows=1 width=652) (actual time=0.054..0.057 rows=1 loops=1)
+               Buffers: shared hit=9 read=3
+               ->  Nested Loop Left Join  (cost=0.85..16.90 rows=1 width=627) (actual time=0.043..0.045 rows=1 loops=1)
+                     Buffers: shared hit=5 read=3
+                     ->  Index Scan using shipment_container on shipment s  (cost=0.42..8.44 rows=1 width=604) (actual time=0.034..0.035 rows=1 loops=1)
+                           Index Cond: ((container)::text = 'HDKU0100000'::text)
+                           Buffers: shared hit=1 read=3
+                     ->  Index Scan using confirmation_shipment_id_revision_key on confirmation c  (cost=0.42..8.45 rows=1 width=30) (actual time=0.007..0.007 rows=1 loops=1)
+                           Index Cond: ((shipment_id)::text = (s.id)::text)
+                           Filter: ((state)::text <> 'SUPERSEDED'::text)
+                           Buffers: shared hit=4
+               ->  Index Scan using notice_pkey on notice n  (cost=0.42..0.46 rows=1 width=12) (actual time=0.009..0.009 rows=1 loops=1)
+                     Index Cond: ((id)::text = (c.notice_id)::text)
+                     Buffers: shared hit=4
+               SubPlan 1
+                 ->  Seq Scan on task t  (cost=0.00..0.00 rows=1 width=0) (never executed)
+                       Filter: (is_open AND ((confirmation_id)::text = (c.id)::text) AND ((kind)::text = 'REVIEW'::text))
+               SubPlan 3
+                 ->  Seq Scan on task t_1  (cost=0.00..0.00 rows=1 width=0) (never executed)
+                       Filter: (is_open AND ((confirmation_id)::text = (c.id)::text) AND ((kind)::text = 'OVERDUE'::text))
+ Planning:
+   Buffers: shared hit=580
+ Planning Time: 1.551 ms
+ Execution Time: 0.139 ms
+(30 rows)
+

@@ -80,7 +80,10 @@ public interface ShipmentMapper {
     int limit
   );
 
-  List<ShipmentSummary> findAllSummaries();
+  List<ShipmentSummary> findSummaries(List<String> ids);
+
+  /** Arriving within the dates and waiting for a first or a new notice. */
+  List<Shipment> findArriving(LocalDate from, LocalDate to);
 
   default void insertHandoff(String shipmentId, String author, String owner, String note) {
     insertHandoffWithId(Ids.newId(), shipmentId, author, owner, note);

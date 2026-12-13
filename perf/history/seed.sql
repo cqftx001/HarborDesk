@@ -13,6 +13,9 @@ insert into notice(id, customer, recipient, body, delivery, created_at, sent_at,
 select 'N' || n, 'Cust' || (n % 2000), 'c' || (n % 2000) || '@example.invalid', 'demo notice', 'SENT', ts, ts, ts + interval '1 day'
 from (select n, timestamp with time zone '2023-06-01' + n * interval '380 seconds' ts from generate_series(1, 250000) n) x;
 
+-- Without statistics the foreign-key checks below may scan whole tables.
+analyze shipment, notice;
+
 insert into confirmation(id, notice_id, shipment_id, revision, terminal, eta, receipt_date, state, evidence)
 select 'C' || substr(id, 2), 'N' || ((substr(id, 2)::int - 1) / 4 + 1), id, 1, terminal, eta, receipt_date,
        case when substr(id, 2)::int > 999750 then 'PENDING' else 'CONFIRMED' end, 'seed'

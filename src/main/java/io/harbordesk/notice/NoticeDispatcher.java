@@ -9,6 +9,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
@@ -28,9 +29,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class NoticeDispatcher {
 
-  public static final String SEND_QUEUE = "harbordesk.notice.send";
-  public static final String DUE_QUEUE = "harbordesk.followup.due";
-  public static final String DEAD_LETTER_EXCHANGE = "harbordesk.followup";
+  // v2: a declared queue cannot change its arguments, so adding dead-lettering needs new names.
+  public static final String SEND_QUEUE = "harbordesk.v2.notice.send";
+  public static final String DUE_QUEUE = "harbordesk.v2.followup.due";
+  public static final String FAILED_QUEUE = "harbordesk.v2.failed";
+  public static final String DEAD_LETTER_EXCHANGE = "harbordesk.v2.dead-letter";
+
+  /** Long enough for a confirm to arrive, so the scan does not race the first publish. */
+  private static final Duration CONFIRM_GRACE = Duration.ofSeconds(10);
+  private static final Duration REPUBLISH_AFTER = Duration.ofMinutes(5);
 
   private static final Logger log = LoggerFactory.getLogger(NoticeDispatcher.class);
 
@@ -70,6 +77,7 @@ public class NoticeDispatcher {
     this.mqEnabled = mqEnabled;
     this.smtpEnabled = smtpEnabled;
     this.from = from;
+    if (mqEnabled) rabbit.setConfirmCallback(this::onConfirm);
   }
 
   public Duration followUpDelay() {
@@ -78,7 +86,7 @@ public class NoticeDispatcher {
 
   /** One delay queue per configured delay, so changing the delay never mixes old TTLs. */
   public String delayQueue() {
-    return "harbordesk.followup.delay." + followUpDelay.toMillis();
+    return "harbordesk.v2.followup.delay." + followUpDelay.toMillis();
   }
 
   @TransactionalEventListener
@@ -86,11 +94,27 @@ public class NoticeDispatcher {
     if (mqEnabled) publish(SEND_QUEUE, event.noticeId());
   }
 
+  /**
+   * The notice row is the outbox: it is committed before anything is published, so a lost message
+   * can always be published again. The broker confirms asynchronously; see onConfirm.
+   */
   private void publish(String queue, String noticeId) {
     try {
-      rabbit.convertAndSend("", queue, noticeId);
+      rabbit.convertAndSend("", queue, noticeId, new CorrelationData(queue + "|" + noticeId));
     } catch (RuntimeException e) {
       log.warn("Queue unavailable; the scan will pick up {}", noticeId);
+    }
+  }
+
+  /** Records that a send message is safely in its queue. Anything else is left to the scan. */
+  void onConfirm(CorrelationData data, boolean ack, String cause) {
+    if (data == null) return;
+    String[] parts = data.getId().split("\\|", 2);
+    // An unroutable message is confirmed too, but comes back as returned first.
+    if (!ack || data.getReturned() != null) {
+      log.warn("Message {} did not reach {}: {}", parts[1], parts[0], cause);
+    } else if (SEND_QUEUE.equals(parts[0])) {
+      notices.markPublished(parts[1], OffsetDateTime.now(ZoneOffset.UTC));
     }
   }
 
@@ -102,9 +126,15 @@ public class NoticeDispatcher {
     notices.moveStuckSendingToVerify(
       OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(10)
     );
-    for (String id : notices.findQueuedIds(100)) {
-      if (mqEnabled) publish(SEND_QUEUE, id);
-      else deliver(id);
+    if (mqEnabled) {
+      OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+      for (String id : notices.findUnpublishedIds(
+        now.minus(CONFIRM_GRACE),
+        now.minus(REPUBLISH_AFTER),
+        100
+      )) publish(SEND_QUEUE, id);
+    } else {
+      for (String id : notices.findQueuedIds(100)) deliver(id);
     }
     for (String id : notices.findDueWithoutFollowup(100)) markOverdue(id);
   }
@@ -158,7 +188,7 @@ public class NoticeDispatcher {
         OffsetDateTime started = notice.sendingSince();
         notices.markSent(noticeId, started, started.plus(followUpDelay));
       } else {
-        notices.updateDelivery(noticeId, DeliveryStatus.QUEUED);
+        notices.requeue(noticeId);
       }
     });
   }

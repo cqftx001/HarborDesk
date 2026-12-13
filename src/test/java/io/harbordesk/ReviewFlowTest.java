@@ -37,6 +37,7 @@ import org.springframework.transaction.support.TransactionTemplate;
     "spring.datasource.password=${review.password:}",
     "desk.lookup-ms=3600000",
     "desk.scan-ms=3600000",
+    "desk.arrival-ms=3600000",
     "desk.smtp=false",
     "desk.mq=false",
   }
