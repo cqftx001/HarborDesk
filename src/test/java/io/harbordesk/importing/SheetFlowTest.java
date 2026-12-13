@@ -1,17 +1,22 @@
 package io.harbordesk.importing;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 
 import io.harbordesk.common.util.Ids;
 import io.harbordesk.notice.ArrivalNotifier;
 import io.harbordesk.notice.NoticeDispatcher;
 import io.harbordesk.notice.NoticeService;
+import io.harbordesk.shipment.LookupState;
 import io.harbordesk.shipment.ShipmentMapper;
 import io.harbordesk.shipment.ShipmentService;
 import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /** The whole path over the sample sheet: ETA, email, deadline, status written back. */
@@ -41,6 +46,7 @@ class SheetFlowTest {
   @Autowired ShipmentService shipments;
   @Autowired ShipmentMapper ledger;
   @Autowired JdbcTemplate db;
+  @SpyBean PortLookup ports;
 
   final LocalDate today = LocalDate.now();
 
@@ -89,6 +95,23 @@ class SheetFlowTest {
     assertThat(sync.sync()).isEqualTo(1);
     assertStatus("DEMO-001", "超时未确认");
     assertThat(sync.sync()).isZero();
+  }
+
+  /** A lookup takes seconds. If an operator corrects the ETA meanwhile, the page's older date loses. */
+  @Test
+  void anEtaCorrectedDuringTheLookupIsKept() throws Exception {
+    var row = new SheetRow("RACE-1", "RACE0000001", "Acme", "a@example.invalid", "W182", today.plusDays(20));
+    imports.submit(Ids.newId(), List.of(row), "operator");
+    imports.processPendingLines();
+    doAnswer(call -> {
+      int revision = ledger.findById("RACE-1").orElseThrow().revision();
+      shipments.updateEta("RACE-1", today.plusDays(25), revision);
+      return new TrackingResult(LookupState.FOUND, today.plusDays(21));
+    }).when(ports).lookup(any());
+    String batch = imports.submit(Ids.newId(), List.of(row), "operator");
+    imports.processPendingLines();
+    assertThat(ledger.findById("RACE-1").orElseThrow().eta()).isEqualTo(today.plusDays(25));
+    assertThat(imports.progress(batch).getFirst().result()).isEqualTo("ERROR"); // shown as 需人工核对
   }
 
   private void assertStatus(String id, String expected) {
