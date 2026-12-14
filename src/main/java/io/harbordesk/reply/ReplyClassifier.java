@@ -188,8 +188,8 @@ public class ReplyClassifier {
   }
 
   /**
-   * Offline demo grammar, one line per container: "CONTAINER: 确认 yyyy-MM-dd" or
-   * "CONTAINER: 待确认". Any line that matches nothing sends the whole reply to review.
+   * Offline demo grammar, one line per container: "CONTAINER: 确认 yyyy-MM-dd",
+   * "CONTAINER: 待确认" or "CONTAINER: 改到 yyyy-MM-dd". Any line that matches nothing sends the whole reply to review.
    */
   private List<ReplyDecision> classifyWithRules(String replyText, List<NoticeItem> items) {
     List<String> lines = replyText
@@ -202,12 +202,23 @@ public class ReplyClassifier {
       String container = Pattern.quote(item.container());
       String confirmed = container + "[：:] ?确认 " + Pattern.quote(item.receiptDate().toString());
       String pending = container + "[：:] ?待确认";
+      Pattern moved = Pattern.compile(container + "[：:] ?改到 (\\d{4}-\\d{2}-\\d{2})");
       for (String line : lines) {
         if (line.matches(confirmed)) result.add(
           new ReplyDecision(item.confirmationId(), "CONFIRMED", line)
         );
         if (line.matches(pending)) result.add(
           new ReplyDecision(item.confirmationId(), "PENDING", line)
+        );
+        var newDate = moved.matcher(line);
+        if (newDate.matches()) result.add(
+          new ReplyDecision(
+            item.confirmationId(),
+            "RESCHEDULE",
+            line,
+            parseDate(newDate.group(1)),
+            null
+          )
         );
       }
     }

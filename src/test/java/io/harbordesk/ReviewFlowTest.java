@@ -191,4 +191,72 @@ class ReviewFlowTest {
     }
     assertEquals("SUPERSEDED", state(item(n, a)));
   }
+
+  private int openTasks(String confirmationId, String kind) {
+    return db.queryForObject(
+      "select count(*) from task where confirmation_id=? and kind=? and is_open",
+      Integer.class, confirmationId, kind);
+  }
+
+  /** "A is fine, move B to the 9th": A is confirmed, B goes to a person, C keeps waiting. */
+  @Test
+  void oneReplyIsSettledContainerByContainer() {
+    var a = newShipment();
+    var b = newShipment();
+    var c = newShipment();
+    String n = sent(List.of(a, b, c));
+    String aboutA = container(a) + " 7号可以。";
+    String aboutB = container(b) + " 改到1月9日。";
+    when(classifier.classify(any(), any(), any())).thenReturn(List.of(
+      new ReplyDecision(item(n, a), "CONFIRMED", aboutA),
+      new ReplyDecision(item(n, b), "RESCHEDULE", aboutB, LocalDate.of(2027, 1, 9), null),
+      new ReplyDecision(item(n, c), "REVIEW", "")));
+    var reply = new IncomingReply(Ids.newId(), email, aboutA + aboutB);
+    var first = replies.apply(n, reply);
+    assertEquals(first, replies.apply(n, reply));
+
+    assertEquals("CONFIRMED", state(item(n, a)));
+    assertEquals(1, openTasks(item(n, b), "REVIEW"));
+    assertEquals("NOT_MENTIONED", first.stream()
+      .filter(d -> d.confirmationId().equals(item(n, c))).findFirst().orElseThrow().verdict());
+    assertEquals("PENDING", state(item(n, c)));
+    assertEquals(0, openTasks(item(n, c), "REVIEW"));
+
+    // After the deadline only C is chased: the customer did answer about B.
+    db.update("update notice set due_at=current_timestamp - interval '1' minute where id=?", n);
+    dispatcher.scan();
+    dispatcher.scan();
+    assertEquals(1, openTasks(item(n, c), "OVERDUE"));
+    assertEquals(0, openTasks(item(n, b), "OVERDUE"));
+    reviews.dismiss(openSuggestion(item(n, b)));
+    dispatcher.scan();
+    assertEquals(1, openTasks(item(n, b), "OVERDUE")); // still unanswered once the review is dismissed
+  }
+
+  @Test
+  void aReplyAboutTheOthersIsNotTreatedAsSilence() {
+    var a = newShipment();
+    var b = newShipment();
+    String n = sent(List.of(a, b));
+    String text = container(a) + " 7号可以。其余的先别送。";
+    when(classifier.classify(any(), any(), any())).thenReturn(List.of(
+      new ReplyDecision(item(n, a), "CONFIRMED", container(a) + " 7号可以。")));
+    replies.apply(n, new IncomingReply(Ids.newId(), email, text));
+    assertEquals("CONFIRMED", state(item(n, a)));
+    assertEquals(1, openTasks(item(n, b), "REVIEW"));
+  }
+
+  @Test
+  void aSecondReplyAfterADismissalIsBackOnTheToDoList() {
+    var a = newShipment();
+    String n = sent(List.of(a));
+    String text = container(a) + " 再看看。";
+    when(classifier.classify(any(), any(), any())).thenReturn(List.of(
+      new ReplyDecision(item(n, a), "REVIEW", text)));
+    replies.apply(n, new IncomingReply(Ids.newId(), email, text));
+    reviews.dismiss(openSuggestion(item(n, a)));
+    assertEquals(0, openTasks(item(n, a), "REVIEW"));
+    replies.apply(n, new IncomingReply(Ids.newId(), email, text));
+    assertEquals(1, openTasks(item(n, a), "REVIEW"));
+  }
 }

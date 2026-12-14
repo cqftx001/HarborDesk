@@ -1,5 +1,6 @@
 package io.harbordesk.notice;
 
+import io.harbordesk.common.util.DeskCalendar;
 import io.harbordesk.shipment.Shipment;
 import io.harbordesk.shipment.ShipmentMapper;
 import java.time.LocalDate;
@@ -40,7 +41,7 @@ public class ArrivalNotifier {
     initialDelayString = "${desk.arrival-ms:60000}"
   )
   public void notifyArrivals() {
-    LocalDate today = LocalDate.now();
+    LocalDate today = DeskCalendar.today();
     shipments
       .findArriving(today, today.plusDays(leadDays))
       .stream()

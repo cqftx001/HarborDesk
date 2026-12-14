@@ -48,6 +48,11 @@ public class ReplyService {
     Pattern.MULTILINE
   );
 
+  /** Words that speak for containers without naming them, such as "the others". */
+  private static final Pattern GROUP_WORDS = Pattern.compile(
+    "(?i)其他|其它|其余|剩下|全部|所有|都|均|一起|\\b(all|both|every|each|others?|rest|remaining)\\b"
+  );
+
   private final NoticeMapper notices;
   private final ConfirmationMapper confirmations;
   private final ReplyMapper replies;
@@ -144,6 +149,10 @@ public class ReplyService {
       if ("CONFIRMED".equals(d.verdict())) noticeService.confirm(id, d.quote());
       return new ReplyDecision(id, d.verdict(), d.quote());
     }
+    if (!instructionLike && !quoted && leftOut(item, items, reply.text())) {
+      // Nothing to check: it keeps waiting, and the deadline still raises a follow-up.
+      return new ReplyDecision(id, "NOT_MENTIONED", "");
+    }
     // A sentence that names another container of this notice but not this one belongs to that
     // container: neither its text nor its date is shown for this one.
     boolean aboutAnother =
@@ -155,13 +164,22 @@ public class ReplyService {
       ? null
       : checkedDate(d.proposedDate(), quote, item.receiptDate());
     String reason = instructionLike ? "疑似指令注入" : d == null ? null : d.reason();
-    tasks.createIfAbsent(id, TaskKind.REVIEW, "请核对客户回信：" + reply.messageId());
+    tasks.open(id, TaskKind.REVIEW, "请核对客户回信：" + reply.messageId());
     suggestionsForReview.insertOpen(
       id,
       reply.messageId(),
       new ReplyDecision(id, d == null ? null : d.verdict(), quote, proposed, reason)
     );
     return new ReplyDecision(id, "REVIEW", quote, proposed, reason);
+  }
+
+  /** The customer answered container by container and said nothing about this one. */
+  private static boolean leftOut(NoticeItem item, List<NoticeItem> items, String text) {
+    return (
+      !text.contains(item.container()) &&
+      items.stream().anyMatch(o -> text.contains(o.container())) &&
+      !GROUP_WORDS.matcher(text).find()
+    );
   }
 
   /**

@@ -62,10 +62,6 @@ public class PortLookup {
     this.pages = pages;
   }
 
-  public boolean usesAi() {
-    return aiEnabled;
-  }
-
   /** Without AI the operator types the ETA into the sheet and it is taken as it is. */
   public TrackingResult lookup(SheetRow row) {
     if (!aiEnabled) return new TrackingResult(

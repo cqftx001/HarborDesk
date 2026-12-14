@@ -217,4 +217,49 @@ class ConfirmationFlowTest {
       )
     );
   }
+
+  /** The ETA moved while the email was still queued: the customer must not get the old date. */
+  @Test
+  void aQueuedNoticeWithAnOldEtaIsNotSent() {
+    var a = newShipment();
+    var b = newShipment();
+    String n = notices.createNotice(List.of(a, b), receipt);
+    shipments.updateEta(a, eta.plusDays(1), 1); // still before the receipt date, so no conflict
+    dispatcher.deliver(n);
+    assertEquals(
+      "CANCELLED",
+      db.queryForObject("select delivery from notice where id=?", String.class, n)
+    );
+    String again = notices.createNotice(List.of(a, b), receipt);
+    dispatcher.deliver(again);
+    String body = db.queryForObject("select body from notice where id=?", String.class, again);
+    assertTrue(body.contains(container(a) + " | W182 | ETA " + eta.plusDays(1)), body);
+    assertEquals("PENDING", state(confirmationId(again, b)));
+  }
+
+  /** The offline rules read a mixed reply too, so the demo needs no model. */
+  @Test
+  void offlineRulesReadAMixedReply() {
+    var a = newShipment();
+    var b = newShipment();
+    var c = newShipment();
+    String n = notices.createNotice(List.of(a, b, c), receipt);
+    dispatcher.deliver(n);
+    var result = replies.apply(
+      n,
+      reply(container(a) + ": 确认 " + receipt + "\n" + container(b) + ": 改到 " + receipt.plusDays(3))
+    );
+    assertEquals("CONFIRMED", state(confirmationId(n, a)));
+    assertEquals(
+      receipt.plusDays(3),
+      result.stream().filter(d -> d.confirmationId().equals(confirmationId(n, b)))
+        .findFirst().orElseThrow().proposedDate()
+    );
+    assertEquals("PENDING", state(confirmationId(n, c)));
+    assertEquals(
+      0,
+      db.queryForObject(
+        "select count(*) from task where confirmation_id=?", Integer.class, confirmationId(n, c))
+    );
+  }
 }

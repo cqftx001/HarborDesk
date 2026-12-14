@@ -12,5 +12,10 @@ public record Notice(
   OffsetDateTime createdAt,
   OffsetDateTime sentAt,
   OffsetDateTime dueAt,
-  OffsetDateTime sendingSince
+  OffsetDateTime sendingSince,
+  int sendAttempts,
+  String sendError,
+  String checkedBy,
+  String checkNote,
+  OffsetDateTime checkedAt
 ) {}

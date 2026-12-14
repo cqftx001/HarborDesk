@@ -17,6 +17,8 @@ public interface ShipmentMapper {
   @Select("select * from shipment where id=#{id}")
   Optional<Shipment> findById(String id);
 
+  Optional<ShipmentSnapshot> findSnapshot(String id);
+
   /** Locks the row until the surrounding transaction ends. */
   @Select("select * from shipment where id=#{id} for update")
   Optional<Shipment> findByIdForUpdate(String id);
@@ -53,7 +55,15 @@ public interface ShipmentMapper {
     where id=#{id} and revision=#{expectedRevision}
     """
   )
-  void updateLookupState(String id, LookupState state, int expectedRevision);
+  int updateLookupState(String id, LookupState state, int expectedRevision);
+
+  @Update(
+    """
+    update shipment set terminal=#{terminal},eta=#{eta},lookup_state='FOUND',
+    revision=revision+1,receipt_date=null,change_note=null where id=#{id}
+    """
+  )
+  void updateTerminal(String id, String terminal, LocalDate eta);
 
   @Update("update shipment set owner_name=#{owner} where id=#{id}")
   void updateOwner(String id, String owner);

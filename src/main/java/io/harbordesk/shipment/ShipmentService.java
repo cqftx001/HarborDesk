@@ -9,11 +9,11 @@ import io.harbordesk.notice.ConfirmationMapper;
 import io.harbordesk.notice.NoticeService;
 import io.harbordesk.reply.ReplyMapper;
 import io.harbordesk.task.TaskMapper;
+import io.harbordesk.common.util.DeskCalendar;
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,10 +22,9 @@ public class ShipmentService {
 
   private static final int MAX_UNFINISHED = 1000;
   private static final int HISTORY_PAGE = 20;
-  /** Operators pick dates on the China calendar, whatever zone the server runs in. */
-  private static final ZoneId DESK_ZONE = ZoneId.of("Asia/Shanghai");
   private static final String EMAIL = "[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]+";
 
+  private final ApplicationEventPublisher events;
   private final ShipmentMapper shipments;
   private final ConfirmationMapper confirmations;
   private final ReplyMapper replies;
@@ -34,6 +33,7 @@ public class ShipmentService {
   private final AccountDirectory accounts;
 
   public ShipmentService(
+    ApplicationEventPublisher events,
     ShipmentMapper shipments,
     ConfirmationMapper confirmations,
     ReplyMapper replies,
@@ -41,6 +41,7 @@ public class ShipmentService {
     NoticeService noticeService,
     AccountDirectory accounts
   ) {
+    this.events = events;
     this.shipments = shipments;
     this.confirmations = confirmations;
     this.replies = replies;
@@ -108,7 +109,27 @@ public class ShipmentService {
       ? "ETA " + eta + " 晚于原收货日 " + s.receiptDate()
       : s.changeNote();
     if (conflict) noticeService.supersedeShipment(id);
+    else events.publishEvent(new ShipmentChanged(id));
     shipments.updateEta(id, eta, note);
+  }
+
+  /** A new terminal needs its own ETA and a new plan. Never infer a move from a sheet mismatch. */
+  @Transactional
+  public void updateTerminal(String id, String terminal, LocalDate eta, int expectedRevision) {
+    if (!hasText(terminal, 12) || eta == null) throw badRequest("请填写新码头和对应 ETA");
+    Shipment s = shipments.findByIdForUpdate(id).orElseThrow(ApiErrors::notFound);
+    if (s.revision() != expectedRevision) throw ApiErrors.conflict("记录已变化，请刷新");
+    if (s.terminal().equals(terminal.strip())) throw badRequest("码头未变化");
+    noticeService.supersedeShipment(id);
+    shipments.updateTerminal(id, terminal.strip(), eta);
+  }
+
+  @Transactional
+  public void updateLookupState(String id, LookupState state, int expectedRevision) {
+    if (shipments.updateLookupState(id, state, expectedRevision) == 0) {
+      throw ApiErrors.conflict("记录已变化，请刷新");
+    }
+    events.publishEvent(new ShipmentChanged(id));
   }
 
   /** Today's work, normally 100 to 200 rows, so it is returned whole and filtered in the browser. */
@@ -133,8 +154,8 @@ public class ShipmentService {
     List<ShipmentSummary> rows = shipments.findHistory(
       blankToNull(container == null ? null : container.toUpperCase(Locale.ROOT)),
       blankToNull(customer),
-      from == null ? null : startOfDay(from),
-      to == null ? null : startOfDay(to.plusDays(1)),
+      from == null ? null : DeskCalendar.startOf(from),
+      to == null ? null : DeskCalendar.startOf(to.plusDays(1)),
       cursor == null || cursor.isBlank() ? null : HistoryCursor.decode(cursor),
       HISTORY_PAGE + 1
     );
@@ -145,10 +166,6 @@ public class ShipmentService {
 
   private static String blankToNull(String text) {
     return text == null || text.isBlank() ? null : text.strip();
-  }
-
-  private static OffsetDateTime startOfDay(LocalDate day) {
-    return day.atStartOfDay(DESK_ZONE).toOffsetDateTime();
   }
 
   public ShipmentDetail detail(String id) {

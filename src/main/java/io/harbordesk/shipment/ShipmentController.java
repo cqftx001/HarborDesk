@@ -20,14 +20,22 @@ public class ShipmentController {
 
   public record UpdateEtaRequest(LocalDate eta, int revision) {}
 
+  public record UpdateTerminalRequest(String terminal, LocalDate eta, int revision) {}
+
   public record HandoffRequest(String owner, String note) {}
 
   private final ShipmentService shipmentService;
   private final AccountDirectory accounts;
+  private final ShipmentSummaryCache summaries;
 
-  public ShipmentController(ShipmentService shipmentService, AccountDirectory accounts) {
+  public ShipmentController(
+    ShipmentService shipmentService,
+    AccountDirectory accounts,
+    ShipmentSummaryCache summaries
+  ) {
     this.shipmentService = shipmentService;
     this.accounts = accounts;
+    this.summaries = summaries;
   }
 
   @GetMapping
@@ -46,6 +54,11 @@ public class ShipmentController {
     return shipmentService.history(container, customer, from, to, cursor);
   }
 
+  @GetMapping("/{id}/summary")
+  public ShipmentSnapshot summary(@PathVariable String id) {
+    return summaries.get(id);
+  }
+
   @GetMapping("/{id}")
   public ShipmentDetail detail(@PathVariable String id) {
     return shipmentService.detail(id);
@@ -54,6 +67,11 @@ public class ShipmentController {
   @PutMapping("/{id}/eta")
   public void updateEta(@PathVariable String id, @RequestBody UpdateEtaRequest request) {
     shipmentService.updateEta(id, request.eta(), request.revision());
+  }
+
+  @PutMapping("/{id}/terminal")
+  public void updateTerminal(@PathVariable String id, @RequestBody UpdateTerminalRequest request) {
+    shipmentService.updateTerminal(id, request.terminal(), request.eta(), request.revision());
   }
 
   @PostMapping("/{id}/handoff")

@@ -19,6 +19,7 @@ const label = {
   VERIFY: "核实发送结果",
   SENDING: "发送中",
   CANCELLED: "已取消",
+  NOT_MENTIONED: "未提及，继续等待",
   ERROR: "需人工核对",
 };
 const status = (v) => label[v] || v;
@@ -77,11 +78,13 @@ function App() {
     [tasks, setTasks] = useState([]),
     [reviews, setReviews] = useState([]),
     [report, setReport] = useState([]),
-    [detail, setDetail] = useState(null);
+    [detail, setDetail] = useState(null),
+    [summaryId, setSummaryId] = useState(null);
   const [notice, setNotice] = useState(""),
     [reply, setReply] = useState(""),
     [sender, setSender] = useState(""),
-    [messageId, setMessageId] = useState("");
+    [messageId, setMessageId] = useState(""),
+    [checkNotes, setCheckNotes] = useState({});
   const loadMe = async () => setMe(await api("desk"));
   const action = async (fn) => {
     setBusy(true);
@@ -361,6 +364,14 @@ function App() {
                       >
                         {s.container}
                       </button>
+                      {" "}
+                      <button
+                        className="link"
+                        aria-label={`查看 ${s.container} 摘要`}
+                        onClick={() => setSummaryId(s.id)}
+                      >
+                        摘要
+                      </button>
                       <small>{s.id}</small>
                     </td>
                     <td>{s.customer}</td>
@@ -380,6 +391,9 @@ function App() {
                   </tr>
                 ))}
               </Grid>
+              {summaryId && (
+                <ShipmentSummary id={summaryId} close={() => setSummaryId(null)} />
+              )}
               {!rows.length && <p>暂无匹配记录。可从「货柜表格」建单。</p>}
               {tab === "未完成" && ships.length === 1000 && (
                 <p>未完成货柜超过 1000 个，只显示最新的 1000 个。</p>
@@ -495,9 +509,19 @@ function App() {
                 {notices.map((n) => (
                   <tr key={n.id}>
                     <td>{n.customer}</td>
-                    <td>{status(n.delivery)}</td>
-                    <td>{n.recipient}</td>
                     <td>
+                      {status(n.delivery)}
+                      {n.sendError && ["QUEUED", "VERIFY"].includes(n.delivery) && (
+                        <small>{n.sendError}</small>
+                      )}
+                      {n.checkedBy && (
+                        <small>
+                          {n.checkedBy} 核实：{n.checkNote}
+                        </small>
+                      )}
+                    </td>
+                    <td>{n.recipient}</td>
+                    <td className="actions">
                       <button
                         onClick={() => {
                           setNotice(n.id);
@@ -508,16 +532,27 @@ function App() {
                       >
                         查看 / 导入回信
                       </button>
+                      {n.delivery === "VERIFY" && (
+                        <input
+                          aria-label="核实依据"
+                          placeholder="核实依据，如：已发送文件夹里有这封"
+                          value={checkNotes[n.id] || ""}
+                          onChange={(e) =>
+                            setCheckNotes({ ...checkNotes, [n.id]: e.target.value })
+                          }
+                        />
+                      )}
                       {n.delivery === "VERIFY" &&
                         [true, false].map((ok) => (
                           <button
                             key={String(ok)}
+                            disabled={busy || !checkNotes[n.id]?.trim()}
                             onClick={() =>
                               action(async () => {
                                 await api(
                                   "notices/" + n.id + "/delivery-check",
                                   "POST",
-                                  { accepted: ok },
+                                  { accepted: ok, note: checkNotes[n.id] },
                                 );
                                 await reload();
                               })
@@ -705,6 +740,48 @@ function App() {
     </>
   );
 }
+function ShipmentSummary({ id, close }) {
+  const dialog = useRef(null);
+  const [summary, setSummary] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    dialog.current.showModal();
+    let active = true;
+    api("shipments/" + encodeURIComponent(id) + "/summary")
+      .then((s) => active && setSummary(s))
+      .catch((e) => active && setError(e.message));
+    return () => { active = false; };
+  }, [id]);
+  return (
+    <dialog ref={dialog} className="summary" onClose={close} aria-labelledby="summary-title">
+      <div className="title">
+        <h2 id="summary-title">货柜摘要</h2>
+        <button onClick={() => dialog.current.close()}>关闭</button>
+      </div>
+      {error ? <p role="alert">{error}</p> : !summary ? (
+        <p role="status">正在查询…</p>
+      ) : (
+        <>
+          <b>{summary.container}</b> · {summary.customer}
+          <div><small>运输编号 {summary.shipmentId}</small></div>
+          <dl>
+            <dt>码头</dt><dd>{summary.terminal}</dd>
+            <dt>ETA</dt><dd>{summary.eta || "暂无"}</dd>
+            <dt>收货日</dt>
+            <dd>
+              {summary.confirmationState === "CONFIRMED"
+                ? `${summary.receiptDate} · 客户已确认`
+                : summary.confirmationState === "PENDING"
+                  ? `${summary.receiptDate} · 拟定，待客户确认`
+                  : "暂无有效安排"}
+            </dd>
+          </dl>
+        </>
+      )}
+    </dialog>
+  );
+}
+
 function Detail({ d, close, act, after }) {
   const s = d.shipment,
     [eta, setEta] = useState(s.eta || ""),

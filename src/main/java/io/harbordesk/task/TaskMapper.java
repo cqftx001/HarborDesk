@@ -11,12 +11,30 @@ import org.apache.ibatis.annotations.Update;
 public interface TaskMapper {
 
   /**
-   * Creates at most one task per confirmation and kind. Callers hold the confirmation row lock;
-   * the unique constraint on (confirmation_id, kind) is the final guard.
+   * Opens the one task a confirmation has of each kind: creates it, or opens it again if it was
+   * closed. Callers hold the confirmation row lock; the unique constraint on (confirmation_id,
+   * kind) is the final guard.
    */
-  default void createIfAbsent(String confirmationId, TaskKind kind, String note) {
-    if (count(confirmationId, kind) == 0) insert(Ids.newId(), confirmationId, kind, note);
+  default void open(String confirmationId, TaskKind kind, String note) {
+    if (reopen(confirmationId, kind, note) == 0 && count(confirmationId, kind) == 0) {
+      insert(Ids.newId(), confirmationId, kind, note);
+    }
   }
+
+  @Update(
+    """
+    update task set is_open=true,note=#{note},owner_name=
+      (select s.owner_name from confirmation c join shipment s on s.id=c.shipment_id
+       where c.id=#{confirmationId})
+    where confirmation_id=#{confirmationId} and kind=#{kind} and not is_open
+    """
+  )
+  int reopen(String confirmationId, TaskKind kind, String note);
+
+  @Select(
+    "select exists(select 1 from task where confirmation_id=#{confirmationId} and kind=#{kind} and is_open)"
+  )
+  boolean isOpen(String confirmationId, TaskKind kind);
 
   @Select("select count(*) from task where confirmation_id=#{confirmationId} and kind=#{kind}")
   int count(String confirmationId, TaskKind kind);
