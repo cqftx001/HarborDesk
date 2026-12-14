@@ -7,6 +7,7 @@ import io.harbordesk.common.util.Ids;
 import io.harbordesk.common.web.ApiErrors;
 import io.harbordesk.shipment.LookupState;
 import io.harbordesk.shipment.Shipment;
+import io.harbordesk.shipment.ShipmentChanged;
 import io.harbordesk.shipment.ShipmentMapper;
 import io.harbordesk.task.TaskMapper;
 import java.time.LocalDate;
@@ -128,11 +129,14 @@ public class NoticeService {
     if (notice.delivery() != DeliveryStatus.SENT) throw badRequest("通知尚未发出");
     confirmations.markConfirmed(confirmationId, evidence);
     tasks.closeForConfirmation(confirmationId);
+    events.publishEvent(new ShipmentChanged(c.shipmentId()));
   }
 
   /** Invalidates every open plan for a shipment and closes its follow-up tasks. */
+  @Transactional
   public void supersedeShipment(String shipmentId) {
     confirmations.supersedeForShipment(shipmentId);
     tasks.closeForShipment(shipmentId);
+    events.publishEvent(new ShipmentChanged(shipmentId));
   }
 }

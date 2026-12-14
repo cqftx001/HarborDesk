@@ -2,6 +2,14 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="io.harbordesk.shipment.ShipmentMapper">
 
+  <select id="findSnapshot" resultType="io.harbordesk.shipment.ShipmentSnapshot">
+    select s.id as shipment_id,s.container,s.customer,s.terminal,s.eta,
+           c.receipt_date,c.state as confirmation_state,s.revision
+    from shipment s
+    left join confirmation c on c.shipment_id=s.id and c.state!='SUPERSEDED'
+    where s.id=#{id}
+  </select>
+
   <!-- A shipment and the state of its current (not superseded) confirmation. -->
   <sql id="summary">
     select s.*,c.state as confirmation_state,c.id as confirmation_id,

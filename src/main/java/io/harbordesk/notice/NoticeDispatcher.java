@@ -1,6 +1,7 @@
 package io.harbordesk.notice;
 
 import io.harbordesk.common.web.ApiErrors;
+import io.harbordesk.shipment.ShipmentChanged;
 import io.harbordesk.shipment.ShipmentMapper;
 import io.harbordesk.task.TaskKind;
 import io.harbordesk.task.TaskMapper;
@@ -14,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -53,6 +55,7 @@ public class NoticeDispatcher {
 
   private final NoticeMapper notices;
   private final ConfirmationMapper confirmations;
+  private final ApplicationEventPublisher events;
   private final ShipmentMapper shipments;
   private final TaskMapper tasks;
   private final TransactionTemplate tx;
@@ -66,6 +69,7 @@ public class NoticeDispatcher {
   public NoticeDispatcher(
     NoticeMapper notices,
     ConfirmationMapper confirmations,
+    ApplicationEventPublisher events,
     ShipmentMapper shipments,
     TaskMapper tasks,
     TransactionTemplate tx,
@@ -78,6 +82,7 @@ public class NoticeDispatcher {
   ) {
     this.notices = notices;
     this.confirmations = confirmations;
+    this.events = events;
     this.shipments = shipments;
     this.tasks = tasks;
     this.tx = tx;
@@ -201,6 +206,9 @@ public class NoticeDispatcher {
       notices.updateDelivery(noticeId, DeliveryStatus.CANCELLED);
       shipments.requestNewNotice(noticeId);
       confirmations.supersedeForNotice(noticeId);
+      for (NoticeItem item : confirmations.findItems(noticeId)) {
+        events.publishEvent(new ShipmentChanged(item.shipmentId()));
+      }
       return null;
     }
     notices.markSending(noticeId);

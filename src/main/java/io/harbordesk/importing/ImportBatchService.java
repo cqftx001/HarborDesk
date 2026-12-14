@@ -5,17 +5,14 @@ import static io.harbordesk.common.web.ApiErrors.hasText;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.harbordesk.auth.service.AccountDirectory;
-import io.harbordesk.shipment.LookupState;
 import io.harbordesk.shipment.NewShipment;
 import io.harbordesk.shipment.Shipment;
 import io.harbordesk.shipment.ShipmentMapper;
 import io.harbordesk.shipment.ShipmentService;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,14 +25,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class ImportBatchService {
 
-  private static final Duration TRACKING_CACHE_TTL = Duration.ofMinutes(3);
-
   private final ImportBatchMapper batches;
   private final ShipmentMapper shipments;
   private final ShipmentService shipmentService;
   private final AccountDirectory accounts;
   private final PortLookup ports;
-  private final StringRedisTemplate redis;
   private final TransactionTemplate tx;
   private final ObjectMapper json;
 
@@ -45,7 +39,6 @@ public class ImportBatchService {
     ShipmentService shipmentService,
     AccountDirectory accounts,
     PortLookup ports,
-    StringRedisTemplate redis,
     TransactionTemplate tx,
     ObjectMapper json
   ) {
@@ -54,7 +47,6 @@ public class ImportBatchService {
     this.shipmentService = shipmentService;
     this.accounts = accounts;
     this.ports = ports;
-    this.redis = redis;
     this.tx = tx;
     this.json = json;
   }
@@ -104,7 +96,7 @@ public class ImportBatchService {
       try {
         SheetRow row = json.readValue(line.payload(), SheetRow.class);
         Optional<Shipment> existing = shipments.findById(row.id());
-        TrackingResult result = lookupWithCache(row);
+        TrackingResult result = ports.lookup(row);
         tx.executeWithoutResult(status -> {
           applyLine(row, result, existing, line.operator());
           batches.finishLine(line.batchId(), line.shipmentId(), result.state().name(), null);
@@ -144,29 +136,7 @@ public class ImportBatchService {
       int revision = existing.get().revision();
       // A known shipment: refresh its ETA, which may supersede a plan already sent.
       if (result.eta() != null) shipmentService.updateEta(row.id(), result.eta(), revision);
-      else shipments.updateLookupState(row.id(), result.state(), revision);
+      else shipmentService.updateLookupState(row.id(), result.state(), revision);
     }
-  }
-
-  /** An AI lookup takes seconds, so a date found is kept for three minutes. */
-  private TrackingResult lookupWithCache(SheetRow row) {
-    if (!ports.usesAi()) return ports.lookup(row);
-    String key =
-      "harbordesk:tracking:" + row.terminal() + ":" + row.id() + ":" + row.container();
-    try {
-      String hit = redis.opsForValue().get(key);
-      if (hit != null) return json.readValue(hit, TrackingResult.class);
-    } catch (Exception ignored) {
-      // Redis down: fall through to a live lookup.
-    }
-    TrackingResult result = ports.lookup(row);
-    if (result.state() == LookupState.FOUND) {
-      try {
-        redis.opsForValue().set(key, json.writeValueAsString(result), TRACKING_CACHE_TTL);
-      } catch (Exception ignored) {
-        // Cache is optional.
-      }
-    }
-    return result;
   }
 }
